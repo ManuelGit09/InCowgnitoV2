@@ -1,0 +1,19 @@
+============================================================
+CERTIFICATE EXTRACTED TEXT DATA
+============================================================
+
+Extraction Time: 2026-12-10 15:42:24
+
+============================================================
+EXTRACTED DATA:
+============================================================
+
+Top Right Btg Number: 0246806
+Owner Name: Queenie Marie O. Magcawas
+Owner Address: Lipa City, Batangas
+Animal Type: Cow
+Animal Sex: M
+Animal Age: 2
+Transaction Date: 01-08-2026
+Municipality Brand: 
+Owner Brand: 

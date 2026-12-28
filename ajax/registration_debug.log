@@ -1,0 +1,264 @@
+2026-02-14 17:10:15 - === New Registration Attempt ===
+2026-02-14 17:10:15 - POST data: Array
+(
+    [cow_id] => COW-2026-7631
+    [breed] => Brahman
+    [gender] => female
+    [age] => 2 Years
+    [weight] => 
+    [health_status] => Healthy
+    [status] => auction
+    [other_status] => 
+    [notes] => 
+)
+
+2026-02-14 17:10:15 - SESSION data: Array
+(
+    [user_id] => 4
+    [username] => Arrel
+    [user_type] => trader
+    [full_name] => Jon Arrel Rojas
+    [step1_breed] => Brahman
+    [step1_gender] => female
+    [step1_confidence] => 1
+    [step1_complete] => 1
+    [step2_owner] => QUEENIE MARIE O. MAGCAWAS
+    [step2_doc_type] => B
+    [step2_age] => 2 Years
+    [step2_complete] => 1
+)
+
+2026-02-14 17:10:15 - User ID: 4
+2026-02-14 17:10:15 - Processed data: Array
+(
+    [cow_id] => COW-2026-7631
+    [breed] => Brahman
+    [gender] => female
+    [age] => 2 Years
+    [status] => auction
+    [other_status] => 
+    [notes] => 
+)
+
+2026-02-14 17:10:15 - Session data: Array
+(
+    [step1_breed] => Brahman
+    [step1_gender] => female
+    [step1_confidence] => 1
+    [step2_owner] => QUEENIE MARIE O. MAGCAWAS
+    [step2_doc_type] => B
+    [step2_age] => 2 Years
+)
+
+2026-02-14 17:10:15 - Prepared data: Array
+(
+    [ai_description] => {"breed":"Brahman","gender":"female","confidence":"1","age":"2 Years","images":[],"analysis_date":"2026-02-14 17:10:15"}
+    [ocr_data] => {"document_type":"B","owner_name":"QUEENIE MARIE O. MAGCAWAS","extraction_date":"2026-02-14 17:10:15","images":[]}
+    [final_status] => auction
+    [additional_notes] => Selected Status: auction
+OCR Data: {"document_type":"B","owner_name":"QUEENIE MARIE O. MAGCAWAS","extraction_date":"2026-02-14 17:10:15","images":[]}
+)
+
+2026-02-14 17:10:15 - Checking if cow exists: COW-2026-7631
+2026-02-14 17:10:15 - Cow is NEW - inserting
+2026-02-14 17:10:15 - New cow inserted with ID: 11
+2026-02-14 17:10:15 - ERROR preparing ownership insert: 
+2026-02-14 17:10:15 - Response: ERROR - Database error: 
+2026-02-14 17:10:16 - === New Registration Attempt ===
+2026-02-14 17:10:16 - POST data: Array
+(
+    [cow_id] => COW-2026-8808
+    [breed] => Brahman
+    [gender] => female
+    [age] => 2 Years
+    [weight] => 
+    [health_status] => Healthy
+    [status] => auction
+    [other_status] => 
+    [notes] => 
+)
+
+2026-02-14 17:10:16 - SESSION data: Array
+(
+    [user_id] => 4
+    [username] => Arrel
+    [user_type] => trader
+    [full_name] => Jon Arrel Rojas
+    [step1_breed] => Brahman
+    [step1_gender] => female
+    [step1_confidence] => 1
+    [step1_complete] => 1
+    [step2_owner] => QUEENIE MARIE O. MAGCAWAS
+    [step2_doc_type] => B
+    [step2_age] => 2 Years
+    [step2_complete] => 1
+)
+
+2026-02-14 17:10:16 - User ID: 4
+2026-02-14 17:10:16 - Processed data: Array
+(
+    [cow_id] => COW-2026-8808
+    [breed] => Brahman
+    [gender] => female
+    [age] => 2 Years
+    [status] => auction
+    [other_status] => 
+    [notes] => 
+)
+
+2026-02-14 17:10:16 - Session data: Array
+(
+    [step1_breed] => Brahman
+    [step1_gender] => female
+    [step1_confidence] => 1
+    [step2_owner] => QUEENIE MARIE O. MAGCAWAS
+    [step2_doc_type] => B
+    [step2_age] => 2 Years
+)
+
+2026-02-14 17:10:16 - Prepared data: Array
+(
+    [ai_description] => {"breed":"Brahman","gender":"female","confidence":"1","age":"2 Years","images":[],"analysis_date":"2026-02-14 17:10:16"}
+    [ocr_data] => {"document_type":"B","owner_name":"QUEENIE MARIE O. MAGCAWAS","extraction_date":"2026-02-14 17:10:16","images":[]}
+    [final_status] => auction
+    [additional_notes] => Selected Status: auction
+OCR Data: {"document_type":"B","owner_name":"QUEENIE MARIE O. MAGCAWAS","extraction_date":"2026-02-14 17:10:16","images":[]}
+)
+
+2026-02-14 17:10:16 - Checking if cow exists: COW-2026-8808
+2026-02-14 17:10:16 - Cow is NEW - inserting
+2026-02-14 17:10:16 - New cow inserted with ID: 12
+2026-02-14 17:10:16 - ERROR preparing ownership insert: 
+2026-02-14 17:10:16 - Response: ERROR - Database error: 
+2026-02-14 17:10:16 - === New Registration Attempt ===
+2026-02-14 17:10:16 - POST data: Array
+(
+    [cow_id] => COW-2026-5096
+    [breed] => Brahman
+    [gender] => female
+    [age] => 2 Years
+    [weight] => 
+    [health_status] => Healthy
+    [status] => auction
+    [other_status] => 
+    [notes] => 
+)
+
+2026-02-14 17:10:16 - SESSION data: Array
+(
+    [user_id] => 4
+    [username] => Arrel
+    [user_type] => trader
+    [full_name] => Jon Arrel Rojas
+    [step1_breed] => Brahman
+    [step1_gender] => female
+    [step1_confidence] => 1
+    [step1_complete] => 1
+    [step2_owner] => QUEENIE MARIE O. MAGCAWAS
+    [step2_doc_type] => B
+    [step2_age] => 2 Years
+    [step2_complete] => 1
+)
+
+2026-02-14 17:10:16 - User ID: 4
+2026-02-14 17:10:16 - Processed data: Array
+(
+    [cow_id] => COW-2026-5096
+    [breed] => Brahman
+    [gender] => female
+    [age] => 2 Years
+    [status] => auction
+    [other_status] => 
+    [notes] => 
+)
+
+2026-02-14 17:10:16 - Session data: Array
+(
+    [step1_breed] => Brahman
+    [step1_gender] => female
+    [step1_confidence] => 1
+    [step2_owner] => QUEENIE MARIE O. MAGCAWAS
+    [step2_doc_type] => B
+    [step2_age] => 2 Years
+)
+
+2026-02-14 17:10:16 - Prepared data: Array
+(
+    [ai_description] => {"breed":"Brahman","gender":"female","confidence":"1","age":"2 Years","images":[],"analysis_date":"2026-02-14 17:10:16"}
+    [ocr_data] => {"document_type":"B","owner_name":"QUEENIE MARIE O. MAGCAWAS","extraction_date":"2026-02-14 17:10:16","images":[]}
+    [final_status] => auction
+    [additional_notes] => Selected Status: auction
+OCR Data: {"document_type":"B","owner_name":"QUEENIE MARIE O. MAGCAWAS","extraction_date":"2026-02-14 17:10:16","images":[]}
+)
+
+2026-02-14 17:10:16 - Checking if cow exists: COW-2026-5096
+2026-02-14 17:10:16 - Cow is NEW - inserting
+2026-02-14 17:10:16 - New cow inserted with ID: 13
+2026-02-14 17:10:16 - ERROR preparing ownership insert: 
+2026-02-14 17:10:16 - Response: ERROR - Database error: 
+2026-02-14 17:10:17 - === New Registration Attempt ===
+2026-02-14 17:10:17 - POST data: Array
+(
+    [cow_id] => COW-2026-3629
+    [breed] => Brahman
+    [gender] => female
+    [age] => 2 Years
+    [weight] => 
+    [health_status] => Healthy
+    [status] => auction
+    [other_status] => 
+    [notes] => 
+)
+
+2026-02-14 17:10:17 - SESSION data: Array
+(
+    [user_id] => 4
+    [username] => Arrel
+    [user_type] => trader
+    [full_name] => Jon Arrel Rojas
+    [step1_breed] => Brahman
+    [step1_gender] => female
+    [step1_confidence] => 1
+    [step1_complete] => 1
+    [step2_owner] => QUEENIE MARIE O. MAGCAWAS
+    [step2_doc_type] => B
+    [step2_age] => 2 Years
+    [step2_complete] => 1
+)
+
+2026-02-14 17:10:17 - User ID: 4
+2026-02-14 17:10:17 - Processed data: Array
+(
+    [cow_id] => COW-2026-3629
+    [breed] => Brahman
+    [gender] => female
+    [age] => 2 Years
+    [status] => auction
+    [other_status] => 
+    [notes] => 
+)
+
+2026-02-14 17:10:17 - Session data: Array
+(
+    [step1_breed] => Brahman
+    [step1_gender] => female
+    [step1_confidence] => 1
+    [step2_owner] => QUEENIE MARIE O. MAGCAWAS
+    [step2_doc_type] => B
+    [step2_age] => 2 Years
+)
+
+2026-02-14 17:10:17 - Prepared data: Array
+(
+    [ai_description] => {"breed":"Brahman","gender":"female","confidence":"1","age":"2 Years","images":[],"analysis_date":"2026-02-14 17:10:17"}
+    [ocr_data] => {"document_type":"B","owner_name":"QUEENIE MARIE O. MAGCAWAS","extraction_date":"2026-02-14 17:10:17","images":[]}
+    [final_status] => auction
+    [additional_notes] => Selected Status: auction
+OCR Data: {"document_type":"B","owner_name":"QUEENIE MARIE O. MAGCAWAS","extraction_date":"2026-02-14 17:10:17","images":[]}
+)
+
+2026-02-14 17:10:17 - Checking if cow exists: COW-2026-3629
+2026-02-14 17:10:17 - Cow is NEW - inserting
+2026-02-14 17:10:17 - New cow inserted with ID: 14
+2026-02-14 17:10:17 - ERROR preparing ownership insert: 
+2026-02-14 17:10:17 - Response: ERROR - Database error: 
