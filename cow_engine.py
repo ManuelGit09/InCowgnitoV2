@@ -2,6 +2,7 @@
 cow_engine.py - Cow AI Engine
 FIXED: Enhanced outline generation with proper base64 encoding
 """
+import re
 import os
 import json
 import base64
@@ -10,6 +11,7 @@ from PIL import Image
 import cv2
 from collections import Counter
 import traceback
+from coat import cow_mask
 
 try:
     from ultralytics import YOLO
@@ -18,7 +20,9 @@ except ImportError:
     ULTRALYTICS_AVAILABLE = False
 
 try:
-    from transformers import BlipProcessor, BlipForConditionalGeneration
+    from transformers import BlipConfig, BlipProcessor, BlipForConditionalGeneration
+    from huggingface_hub import hf_hub_download
+    from safetensors.torch import load_file
     TRANSFORMERS_AVAILABLE = True
 except ImportError:
     TRANSFORMERS_AVAILABLE = False
@@ -375,8 +379,15 @@ class CowAIEngine:
                 self.models['processor'] = BlipProcessor.from_pretrained(
                     "Salesforce/blip-image-captioning-base"
                 )
+                # The same model in the safe "safetensors" format. The old .bin file is refused with torch older than 2.6.
+                weights = hf_hub_download(
+                    "Salesforce/blip-image-captioning-base", "model.safetensors",
+                    revision="4c26dfece70e02028433dd192458a54b390b85d2"
+                )
                 self.models['blip'] = BlipForConditionalGeneration.from_pretrained(
-                    "Salesforce/blip-image-captioning-base"
+                    None,
+                    config=BlipConfig.from_pretrained("Salesforce/blip-image-captioning-base"),
+                    state_dict=load_file(weights)
                 )
                 print("✅ BLIP loaded successfully")
             except Exception as e:
@@ -1102,10 +1113,11 @@ class CowAIEngine:
                     print(f"   Confidence: {confidence:.2f}")
                     
                     # Map class name/index to gender
-                    if 'male' in class_name:
-                        return 'male', confidence
-                    elif 'female' in class_name:
+                    # "female" also contains "male", so it must be checked first
+                    if 'female' in class_name:
                         return 'female', confidence
+                    elif 'male' in class_name:
+                        return 'male', confidence
                     else:
                         # Fallback by index
                         print(f"   ⚠️ Unknown class name: '{class_name}', using index mapping")
@@ -1159,80 +1171,30 @@ class CowAIEngine:
         """
         try:
             if self.models.get('blip') and self.models.get('processor'):
-                # Create specific prompts for physical characteristics
-                prompts = [
-                    f"a {breed} cow, {view} view, {gender}, detailed physical description, coat color, body structure",
-                    f"physical characteristics of a {breed} cow showing {view} view, {gender}",
-                    f"close up of a {breed} cow's body, {view} angle, {gender}, focusing on physique"
-                ]
-                
-                best_description = None
-                highest_quality = 0
-                
-                for prompt in prompts:
-                    # Process image with prompt
-                    inputs = self.models['processor'](image, prompt, return_tensors="pt")
-                    
-                    # Generate caption with specific parameters for physical details
-                    out = self.models['blip'].generate(
-                        **inputs,
-                        max_length=60,
-                        min_length=20,
-                        num_beams=5,
-                        temperature=0.6,
-                        repetition_penalty=1.2,
-                        length_penalty=1.0
-                    )
-                    
-                    # Decode the caption
-                    caption = self.models['processor'].decode(out[0], skip_special_tokens=True)
-                    
-                    # Clean up caption
-                    caption = caption.replace(prompt, "").strip()
-                    caption = caption.strip().capitalize()
-                    if not caption.endswith('.'):
-                        caption += '.'
-                    
-                    # Quality check - prefer descriptions that mention physical features
-                    quality_score = 0
-                    physical_keywords = ['coat', 'color', 'body', 'size', 'large', 'small', 
-                                       'muscular', 'lean', 'hump', 'ears', 'horns', 'neck',
-                                       'shoulders', 'legs', 'frame', 'build', 'stature',
-                                       'hide', 'skin', 'black', 'white', 'brown', 'grey',
-                                       'spotted', 'pattern', 'markings']
-                    
-                    for keyword in physical_keywords:
-                        if keyword in caption.lower():
-                            quality_score += 1
-                    
-                    # Avoid generic descriptions
-                    generic_keywords = ['person', 'man', 'woman', 'standing', 'field', 'grass']
-                    for keyword in generic_keywords:
-                        if keyword in caption.lower():
-                            quality_score -= 2
-                    
-                    if quality_score > highest_quality:
-                        highest_quality = quality_score
-                        best_description = caption
-                
-                if best_description and highest_quality > 0:
-                    # Enhance description with breed-specific details if missing
-                    if breed.lower() not in best_description.lower():
-                        best_description = f"{breed} cow: {best_description}"
-                    
-                    # Ensure it mentions gender if missing
-                    if gender not in best_description.lower() and gender != 'unknown':
-                        gender_word = 'female' if gender == 'female' else 'male'
-                        if gender_word not in best_description.lower():
-                            best_description = best_description.replace('cow', f'{gender_word} cow')
-                    
-                    print(f"\n✅ Enhanced physical description: '{best_description}'")
-                    print(f"   Quality score: {highest_quality}")
-                    
-                    return f"{view.upper()}:\n{best_description}"
-                else:
-                    print("⚠️ Generated description too generic, using template")
-                    return None
+                # Only the cow: no labels, screens or background. BLIP needs red-green-blue; photos here are blue-green-red.
+                mask = cow_mask(self.models['segmentation'], image) if self.models.get('segmentation') else None
+                if mask is not None:
+                    ys, xs = np.nonzero(mask)
+                    image = image[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
+                image = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
+                # BLIP finishes a short sentence. Long instructions are only repeated back, so they are not used.
+                sentences = []
+                for start in ("a cow with", "the color of the cow is"):
+                    inputs = self.models['processor'](image, start, return_tensors="pt")
+                    out = self.models['blip'].generate(**inputs, max_new_tokens=25, num_beams=3, repetition_penalty=1.3)
+                    caption = self.models['processor'].decode(out[0], skip_special_tokens=True).strip()
+                    # Keep the cow, leave out the background
+                    caption = re.split(r"\s+(?:is\s+)?(?:standing|walking|laying|lying|grazing|in front of|in a|in the|on a|on the|on top)\b", caption)[0].strip(" ,.")
+                    # Leave out what is not about the cow, and a colour sentence without a colour
+                    useful = not re.search(r"\b(?:words?|text|camera|image|picture|photo|screen|mouth|tag|shown)\b", caption)
+                    if "color" in start:
+                        useful = useful and re.search(r"\b(?:white|black|brown|tan|red|gr[ae]y|cream|beige|orange|yellow)\b", caption)
+                    if useful and len(caption) > len(start):
+                        sentences.append(caption[0].upper() + caption[1:] + ".")
+                if sentences:
+                    return f"{view.upper()}:\n" + " ".join(sentences)
+                print("⚠️ BLIP gave no description, using template")
+                return None
             else:
                 return None
                 

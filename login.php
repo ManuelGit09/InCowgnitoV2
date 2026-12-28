@@ -1,47 +1,43 @@
 <?php
 require_once 'includes/config.php';
 
+// After scanning a QR code, the owner returns to that cow.
+$cow = is_string($_REQUEST['cow'] ?? null) && preg_match('/^COW-\d{4}-\d{3,}$/', $_REQUEST['cow']) ? $_REQUEST['cow'] : '';
+$next = $cow ? "verify.php?id=$cow" : 'dashboard.php';
+
 if(isset($_SESSION['user_id'])) {
-    header("Location: dashboard.php");
+    header("Location: $next");
     exit();
 }
 
 $error = '';
 if($_SERVER['REQUEST_METHOD'] == 'POST') {
-    $email = mysqli_real_escape_string($conn, $_POST['username']); // Get the input (still called username in form)
-    $password = $_POST['password'];
-    
-    // Use only email for lookup since username column doesn't exist
-    $sql = "SELECT * FROM users WHERE email='$email'";
-    $result = mysqli_query($conn, $sql);
-    
-    if($result && mysqli_num_rows($result) == 1) {
-        $user = mysqli_fetch_assoc($result);
-        
-        if(password_verify($password, $user['password'])) {
-            $_SESSION['user_id'] = $user['id'];
-            $_SESSION['username'] = $user['email']; // Store email as username for compatibility
-            $_SESSION['user_type'] = $user['user_type'];
-            $_SESSION['full_name'] = $user['full_name'];
-            $_SESSION['email'] = $user['email'];
-            
-            header("Location: dashboard.php");
-            exit();
-        } else {
-            $error = "Invalid password!";
-        }
+    if (connectedToApp()) {
+        // Same check as the app: approval, suspension and too many wrong tries.
+        require_once 'api/lib.php';
+        try { $user = checkLogin((string) ($_POST['username'] ?? ''), (string) ($_POST['password'] ?? '')); }
+        catch (AppError $e) { $user = null; $error = $e->getMessage(); }
     } else {
-        // Check if query failed or no user found
-        if(!$result) {
-            $error = "Database error: " . mysqli_error($conn);
-        } else {
-            $error = "User not found!";
-        }
+        $email = trim($_POST['username'] ?? '');
+        $st = mysqli_prepare($conn, 'SELECT * FROM users WHERE email = ?');
+        mysqli_stmt_bind_param($st, 's', $email);
+        mysqli_stmt_execute($st);
+        $user = mysqli_fetch_assoc(mysqli_stmt_get_result($st));
+        if (!$user || !password_verify($_POST['password'] ?? '', $user['password'])) { $user = null; $error = 'Wrong email or password'; }
+    }
+    if ($user) {
+        session_regenerate_id(true);
+        $_SESSION['user_id'] = $user['id'];
+        $_SESSION['username'] = $user['email']; // Store email as username for compatibility
+        $_SESSION['user_type'] = $user['user_type'];
+        $_SESSION['full_name'] = $user['full_name'];
+        $_SESSION['email'] = $user['email'];
+        header("Location: $next");
+        exit();
     }
 }
 ?>
 
-<!-- REST OF YOUR HTML REMAINS EXACTLY THE SAME -->
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -50,6 +46,7 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
     <title>Login - InCOWgnito</title>
     <link rel="stylesheet" href="css/style.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="css/app-theme.css?v=3">
 </head>
 <body>
     <!-- Navigation -->
@@ -57,7 +54,7 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
         <nav class="navbar">
             <div class="container nav-container">
                 <a href="home.php" class="logo">
-                    <img src="images/logo.png" alt="InCOWgnito Logo" style="height: 40px; margin-right: 10px;">
+                    <img src="images/app-logo.svg" alt="" style="height: 38px; margin-right: 10px;">
                     <span>InCOWgnito</span>
                 </a>
                 
@@ -83,14 +80,18 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
         <section class="auth-section">
             <div class="container">
                 <div class="auth-container">
+                    <a class="back-link" href="home.php"><i class="fas fa-arrow-left"></i> Home</a>
                     <div class="auth-card">
-                        <h2 class="auth-title">Login to InCOWgnito</h2>
+                        <p class="eyebrow">Digital cattle registry</p>
+                        <h2 class="auth-title">Welcome back</h2>
+                        <p class="auth-subtitle">Log in to manage your cattle and certificates.</p>
                         
                         <?php if($error): ?>
-                            <div class="alert alert-error"><?php echo $error; ?></div>
+                            <div class="alert alert-error"><?php echo htmlspecialchars($error); ?></div>
                         <?php endif; ?>
                         
                         <form method="POST" action="login.php" class="auth-form">
+                            <?php if ($cow): ?><input type="hidden" name="cow" value="<?php echo $cow; ?>"><p class="note">Log in to open the certificate of <?php echo $cow; ?>.</p><?php endif; ?>
                             <div class="form-group">
                                 <label for="username"><i class="fas fa-user"></i> Email Address</label>
                                 <input type="email" id="username" name="username" placeholder="Enter your email" required>
@@ -107,12 +108,13 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
                             </div>
                             
                             <div class="form-group">
-                                <button type="submit" class="btn btn-primary btn-block">Login</button>
+                                <button type="submit" class="btn btn-primary btn-block">Log in</button>
                             </div>
                             
                             <div class="auth-links">
                                 <p>Don't have an account? <a href="register.php">Register here</a></p>
-                                <p><a href="#">Forgot Password?</a></p>
+                                <p><a href="app/#/reset-password">Forgot password?</a></p>
+                                <p><a href="get-app.php">Download the app for Android</a></p>
                             </div>
                         </form>
                     </div>

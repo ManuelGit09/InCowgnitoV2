@@ -10,6 +10,7 @@
     <title>Home - InCOWgnito</title>
     <link rel="stylesheet" href="css/style.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="css/app-theme.css?v=3">
 </head>
 <body>
     <!-- Navigation -->
@@ -17,7 +18,7 @@
         <nav class="navbar">
             <div class="container nav-container">
                 <a href="home.php" class="logo">
-                    <img src="images/logo.png" alt="InCOWgnito Logo" style="height: 40px; margin-right: 10px;">
+                    <img src="images/app-logo.svg" alt="" style="height: 38px; margin-right: 10px;">
                     <span>InCOWgnito</span>
                 </a>
                 
@@ -56,27 +57,33 @@
         <section class="hero">
             <div class="container">
                 <div class="hero-content">
-                    <h1>Welcome to <span class="highlight">InCOWgnito</span></h1>
-                    <h2>AI-Powered Cow Recognition & Digital Ownership Registry</h2>
-                    <p>Transforming livestock management in Padre Garcia, Batangas through artificial intelligence and secure digital documentation.</p>
+                    <h1>InCOWgnito</h1>
+                    <h2>Cattle registry of Padre Garcia, Batangas</h2>
+                    <p>Register your cow with four photos and its ownership certificate. A Market Official checks it, then your certificate is ready to print.</p>
                     
                     <?php 
                     // Check if session is available
                     if(session_status() === PHP_SESSION_ACTIVE && isset($_SESSION['user_id'])): 
                     ?>
                         <div class="hero-buttons">
-                            <a href="dashboard.php" class="btn btn-primary">Go to Dashboard</a>
-                            <a href="dashboard.php?section=registry" class="btn btn-secondary">Register New Cow</a>
+                            <a href="dashboard.php" class="btn btn-primary">Go to dashboard</a>
+                            <a href="dashboard.php?section=registry" class="btn btn-secondary">Register a cow</a>
                         </div>
                     <?php else: ?>
                         <div class="hero-buttons">
-                            <a href="register.php" class="btn btn-primary">Get Started</a>
-                            <a href="login.php" class="btn btn-secondary">Login</a>
+                            <a href="register.php" class="btn btn-primary">Sign up</a>
+                            <a href="login.php" class="btn btn-secondary">Log in</a>
                         </div>
                     <?php endif; ?>
                 </div>
             </div>
         </section>
+        <div class="container home-links">
+            <a class="home-link" href="verify.php"><i class="fas fa-shield-alt"></i><span><strong>Verify ownership</strong><small>Check a reference number. No account needed.</small></span></a>
+            <a class="home-link" href="get-app.php"><i class="fas fa-download"></i><span><strong>Download the app</strong><small>For Android phones. Register cows, even without internet.</small></span></a>
+            <a class="home-link" href="app/"><i class="fas fa-mobile-alt"></i><span><strong>Open the app here</strong><small>Use it in this browser, without installing.</small></span></a>
+            <a class="home-link" href="contact.php"><i class="fas fa-envelope"></i><span><strong>Ask a question</strong><small>Send a message to the Market Officials.</small></span></a>
+        </div>
     </main>
     
     <!-- Footer -->

@@ -1,0 +1,106 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/inter/wght.css';
+@import '@fontsource-variable/inter/wght-italic.css';
+
+/* Font of the printed certificate only */
+@font-face { font-family: 'Certificate'; font-weight: 400; src: url('./assets/fonts/DejaVuSans.woff') format('woff'); }
+@font-face { font-family: 'Certificate'; font-weight: 700; src: url('./assets/fonts/DejaVuSans-Bold.woff') format('woff'); }
+
+/* Design tokens, taken from the Figma file */
+@theme {
+  /* 1 spacing unit = 1 Figma px, so p-13 is 13px */
+  --spacing: 1px;
+
+  --font-sans: 'Inter Variable', system-ui, sans-serif;
+
+  --color-maroon: #651c32;
+  --color-maroon-dark: #481326;
+  --color-maroon-soft: #8d4059;
+  --color-blush: #f1e5e9;
+  --color-paper: #faf7f7;
+  --color-line: #eadfdf;
+  --color-ink: #252333;
+  --color-muted: #6e5c64;
+  --color-gold: #ffc107;
+  --color-cream: #fff2cb;
+
+  /* Status colours */
+  --color-ok: #225940;
+  --color-ok-bg: #e6f2e9;
+  --color-warn: #754b10;
+  --color-warn-bg: #fff2d7;
+
+  /* Market Official dashboard */
+  --color-official: #681a2e;
+  --color-official-dark: #451526;
+  --color-official-ink: #281a24;
+  --color-official-muted: #6c5661;
+  --color-official-line: #eadde0;
+  --color-official-blush: #f4e6eb;
+  --color-official-pink: #f6dce6;
+  --color-chart: #b98095;
+  --color-chart-gold: #e6ad3d;
+
+  /* Log in screen */
+  --color-login: #76132d;
+  --color-login-ink: #230e18;
+  --color-login-muted: #655664;
+}
+
+@layer base {
+  html { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; }
+  body { background: var(--color-blush); color: var(--color-ink); -webkit-font-smoothing: antialiased; }
+  button, a { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--color-maroon); outline-offset: 2px; }
+  :is(.bg-maroon-dark, .bg-hero, .bg-splash, .bg-scanner) :focus-visible { outline-color: var(--color-gold); }
+  body { font-variant-numeric: tabular-nums; }
+}
+
+/* Text styles */
+@utility type-eyebrow { font-size: 10px; line-height: 13px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; }
+@utility type-title { font-size: 30px; line-height: 36px; font-weight: 700; }
+@utility type-section { font-size: 17px; line-height: 21px; font-weight: 700; }
+@utility type-body { font-size: 14px; line-height: 18px; }
+@utility type-strong { font-size: 14px; line-height: 18px; font-weight: 600; }
+@utility type-small { font-size: 12px; line-height: 15px; }
+@utility type-label { font-size: 12px; line-height: 14px; font-weight: 600; }
+
+@utility bg-hero { background-image: linear-gradient(139deg, #651c32 0, #481326 241px); }
+@utility bg-splash { background-image: linear-gradient(102deg, #8d4059 0%, #481326 78%); }
+@utility bg-scanner { background-image: linear-gradient(113.5deg, #722641 0, #2d0f1f 360px); }
+
+/* Corner radius in px: rounded-13 = 13px */
+@utility rounded-* { border-radius: calc(--value(integer) * 1px); }
+
+/* Android asks for touch areas of at least 48px. This adds 4px around a smaller button without changing its look. */
+@utility touch { &:not(.absolute) { position: relative; } &::after { content: ''; position: absolute; inset: -4px; } }
+
+@utility touch-chip { position: relative; &::after { content: ''; position: absolute; inset: -11px 0; } }
+
+/* Card border: drawn inside the box, as in the design */
+@utility outline-card { box-shadow: inset 0 0 0 1px var(--color-line); }
+@utility outline-active { box-shadow: inset 0 0 0 1px var(--color-maroon-soft); }
+@utility outline-official { box-shadow: inset 0 0 0 1px var(--color-official-line); }
+@utility lift { box-shadow: inset 0 0 0 1px var(--color-line), 0 4px 12px rgb(72 19 38 / 0.08); }
+
+/* The drawn status bar and home bar are for desktop preview only.
+   A phone or tablet already shows its own. */
+.device-status { height: 40px; }
+@media (pointer: coarse) {
+  .device-status { height: max(env(safe-area-inset-top), 8px); }
+  .device-status > * , .device-home { display: none; }
+}
+/* Printing: only the certificate, one A4 sheet per page */
+.print-only { display: none; }
+@page { size: A4 portrait; margin: 0; }
+@media print {
+  body:has(> .print-only) > #root { display: none; }
+  body:has(> .print-only) { background: #fff; }
+  .print-only { display: block; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .print-only .certificate-page { width: 210mm; height: 296.9mm; break-after: page; }
+  .print-only .certificate-page:last-child { break-after: auto; }
+}
+@keyframes scan-line { from { translate: 0 -34px; } to { translate: 0 52px; } }
+@media (prefers-reduced-motion: no-preference) {
+  .scan-line { animation: scan-line 1.8s ease-in-out infinite alternate; }
+}

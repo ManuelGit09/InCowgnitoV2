@@ -30,6 +30,14 @@ if (json_last_error() !== JSON_ERROR_NONE) {
     exit;
 }
 
+if (connectedToApp()) {
+    require_once '../api/lib.php';
+    if (one("SELECT 1 AS x FROM cow_registrations WHERE cow_id = ? AND approval = 'approved'", [$cow_id])) {
+        echo json_encode(['success' => false, 'error' => 'An approved cow cannot be changed here']);
+        exit;
+    }
+}
+
 $sql = "UPDATE cow_registrations SET ocr_results = ? WHERE cow_id = ? AND user_id = ?";
 $stmt = mysqli_prepare($conn, $sql);
 mysqli_stmt_bind_param($stmt, 'ssi', $ocr_json, $cow_id, $user_id);

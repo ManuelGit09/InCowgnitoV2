@@ -1,3 +1,23 @@
+<?php
+require_once 'includes/config.php';
+
+// A message goes to "Reports and messages" of the Market Officials.
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    header('Content-Type: application/json');
+    $field = fn ($key, $max) => mb_substr(trim((string) ($_POST[$key] ?? '')), 0, $max);
+    [$name, $email, $subject, $message] = [$field('name', 100), $field('email', 150), $field('subject', 180), $field('message', 3000)];
+    if (!$name || !$subject || !$message || !filter_var($email, FILTER_VALIDATE_EMAIL)) exit(json_encode(['success' => false, 'message' => 'Please fill in all fields with a valid email.']));
+    if (!connectedToApp()) exit(json_encode(['success' => false, 'message' => 'Messages are not ready yet. Please use the email address on this page.']));
+    if (time() - ($_SESSION['last_message'] ?? 0) < 60) exit(json_encode(['success' => false, 'message' => 'Please wait a minute before sending another message.']));
+    $detail = $message . "\n\nFrom: $name, $email";
+    $by = $_SESSION['user_id'] ?? null;
+    $st = mysqli_prepare($conn, "INSERT INTO reports (kind, title, detail, by_id) VALUES ('Message', ?, ?, ?)");
+    mysqli_stmt_bind_param($st, 'ssi', $subject, $detail, $by);
+    $sent = mysqli_stmt_execute($st);
+    if ($sent) $_SESSION['last_message'] = time();
+    exit(json_encode(['success' => $sent, 'message' => $sent ? 'Thank you. Your message was sent to the Market Officials.' : 'The message was not sent. Please try again.']));
+}
+?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -6,6 +26,7 @@
     <title>Contact - InCOWgnito</title>
     <link rel="stylesheet" href="css/style.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="css/app-theme.css?v=3">
 </head>
 <body>
     <!-- Navigation -->
@@ -13,7 +34,7 @@
         <nav class="navbar">
             <div class="container nav-container">
                 <a href="home.php" class="logo">
-                    <img src="images/logo.png" alt="InCOWgnito Logo" style="height: 40px; margin-right: 10px;">
+                    <img src="images/app-logo.svg" alt="" style="height: 38px; margin-right: 10px;">
                     <span>InCOWgnito</span>
                 </a>
                 
@@ -162,11 +183,10 @@
                         return;
                     }
                     
-                    // Show success message
-                    alert('Thank you for your message! We will get back to you soon.');
-                    
-                    // Reset form
-                    contactForm.reset();
+                    fetch('contact.php', { method: 'POST', body: new URLSearchParams({ name, email, subject, message }) })
+                        .then(r => r.json())
+                        .then(a => { alert(a.message); if (a.success) contactForm.reset(); })
+                        .catch(() => alert('The message was not sent. Please try again.'));
                 });
             }
         });

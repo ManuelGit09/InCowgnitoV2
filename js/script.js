@@ -36,7 +36,6 @@ document.addEventListener('DOMContentLoaded', function() {
     setupPasswordToggle();
     
     // Contact form submission
-    setupContactForm();
 });
 
 // ============================================
@@ -192,33 +191,6 @@ function setupPasswordToggle() {
             }
         });
     });
-}
-
-function setupContactForm() {
-    const contactForm = document.getElementById('contactForm');
-    if (contactForm) {
-        contactForm.addEventListener('submit', function(e) {
-            e.preventDefault();
-            
-            // Get form values
-            const name = document.getElementById('contact_name').value;
-            const email = document.getElementById('contact_email').value;
-            const subject = document.getElementById('contact_subject').value;
-            const message = document.getElementById('contact_message').value;
-            
-            // Simple validation
-            if (!name || !email || !subject || !message) {
-                alert('Please fill in all fields.');
-                return;
-            }
-            
-            // Show success message
-            alert('Thank you for your message! We will get back to you soon.');
-            
-            // Reset form
-            contactForm.reset();
-        });
-    }
 }
 
 // ============================================

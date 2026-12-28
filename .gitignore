@@ -1,4 +1,16 @@
-﻿venv/
+venv/
 __pycache__/
 *.pyc
 .env
+
+# Private: photos, certificates and scanned text of real people
+uploads/cows/
+uploads/documents/
+uploads/profile_pictures/
+scan_results/
+cow_analysis_results/
+taken_pictures/
+generated_pdfs/
+/incowgnito/
+*.sql.gz
+*.jks

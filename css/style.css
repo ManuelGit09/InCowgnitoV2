@@ -1,6 +1,6 @@
 /* ============================================
    InCOWgnito - Maroon Theme
-   Colors: Maroon (#800000), Light Grey (#f5f5f5), White (#ffffff)
+   Colors: Maroon (#651c32), Light Grey (#f5f5f5), White (#ffffff)
    ============================================ */
 
 /* Reset & Base Styles */
@@ -11,9 +11,9 @@
 }
 
 :root {
-    --maroon: #800000;
-    --maroon-dark: #600000;
-    --maroon-light: #a00000;
+    --maroon: #651c32;
+    --maroon-dark: #481326;
+    --maroon-light: #8d4059;
     --light-grey: #f5f5f5;
     --grey: #e0e0e0;
     --dark-grey: #333333;
@@ -137,7 +137,7 @@ body {
 /* ========== HERO SECTION ========== */
 .hero {
     padding: 100px 0;
-    background: linear-gradient(135deg, var(--light-grey) 0%, var(--white) 100%);
+    background: var(--light-grey);
     text-align: center;
 }
 
@@ -223,7 +223,7 @@ body {
     background-color: var(--maroon-dark);
     border-color: var(--maroon-dark);
     transform: translateY(-3px);
-    box-shadow: 0 5px 15px rgba(128, 0, 0, 0.2);
+    box-shadow: 0 5px 15px rgba(101,28,50, 0.2);
 }
 
 .btn-secondary {
@@ -235,7 +235,7 @@ body {
 .btn-secondary:hover {
     background-color: var(--light-grey);
     transform: translateY(-3px);
-    box-shadow: 0 5px 15px rgba(128, 0, 0, 0.1);
+    box-shadow: 0 5px 15px rgba(101,28,50, 0.1);
 }
 
 .btn-block {
@@ -325,7 +325,7 @@ body {
 .feature-card:hover {
     transform: translateY(-10px);
     border-color: var(--maroon);
-    box-shadow: 0 10px 25px rgba(128, 0, 0, 0.1);
+    box-shadow: 0 10px 25px rgba(101,28,50, 0.1);
 }
 
 .feature-card i {
@@ -523,7 +523,7 @@ body {
 .form-group textarea:focus {
     outline: none;
     border-color: var(--maroon);
-    box-shadow: 0 0 0 3px rgba(128, 0, 0, 0.1);
+    box-shadow: 0 0 0 3px rgba(101,28,50, 0.1);
 }
 
 .form-group textarea {
@@ -818,7 +818,7 @@ body {
 .action-card:hover {
     transform: translateY(-5px);
     border-color: var(--maroon);
-    box-shadow: 0 10px 25px rgba(128, 0, 0, 0.1);
+    box-shadow: 0 10px 25px rgba(101,28,50, 0.1);
     color: var(--maroon);
 }
 
@@ -906,16 +906,6 @@ footer {
 /* ========== SMOOTH SCROLLING ========== */
 html {
     scroll-behavior: smooth;
-}
-
-/* Active section highlight */
-section:target {
-    animation: highlight 2s ease;
-}
-
-@keyframes highlight {
-    0% { background-color: rgba(128, 0, 0, 0.1); }
-    100% { background-color: transparent; }
 }
 
 /* ========== RESPONSIVE DESIGN ========== */
@@ -1030,7 +1020,7 @@ section:target {
 }
 /* Dashboard fixes */
 .dashboard-header-bar {
-    background-color: #800000 !important;
+    background-color: #651c32 !important;
     color: white !important;
     padding: 10px 20px !important;
     display: flex !important;

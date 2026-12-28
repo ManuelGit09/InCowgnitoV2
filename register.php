@@ -13,19 +13,20 @@ $email_error = $password_error = '';
 
 if($_SERVER['REQUEST_METHOD'] == 'POST') {
     // Sanitize and validate inputs
-    $email = mysqli_real_escape_string($conn, trim($_POST['email']));
+    $email = mb_strtolower(trim($_POST['email']));
     $password = $_POST['password'];
     $confirm_password = $_POST['confirm_password'];
-    $full_name = mysqli_real_escape_string($conn, trim($_POST['full_name']));
-    $user_type = mysqli_real_escape_string($conn, $_POST['user_type']);
+    $full_name = trim($_POST['full_name']);
+    // A new Market Official waits until another official approves the account.
+    $user_type = ($_POST['user_type'] ?? '') === 'admin' ? 'admin' : 'user';
     $terms_accepted = isset($_POST['terms']) ? true : false;
     
     // Validation flags
     $valid = true;
     
     // Validate full name (2-100 characters, letters and spaces only)
-    if(!preg_match("/^[a-zA-Z\s]{2,100}$/", $full_name)) {
-        $error = "Full name must be 2-100 characters and contain only letters and spaces";
+    if(!preg_match("/^[\p{L}\s.'\-]{2,100}$/u", $full_name)) {
+        $error = "Full name must be 2-100 characters and contain only letters";
         $valid = false;
     }
     
@@ -72,8 +73,9 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
     
     if($valid) {
         // Check if email already exists
-        $check_sql = "SELECT id FROM users WHERE email='$email'";
-        $check_result = mysqli_query($conn, $check_sql);
+        $check = mysqli_prepare($conn, 'SELECT id FROM users WHERE email = ?');
+        mysqli_stmt_bind_param($check, 's', $email);
+        $check_result = mysqli_stmt_execute($check) ? mysqli_stmt_get_result($check) : false;
         
         if(!$check_result) {
             $error = "Database error: " . mysqli_error($conn);
@@ -87,14 +89,25 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
             $profile_picture = 'default.jpg';
             
             // Insert user - match your database columns (no username field)
-            $sql = "INSERT INTO users (full_name, email, password, profile_picture, user_type, created_at) 
-                    VALUES ('$full_name', '$email', '$hashed_password', '$profile_picture', '$user_type', NOW())";
+            // A new Market Official waits until another Market Official approves the account.
+            $waits = $user_type === 'admin';
+            if ($waits && !connectedToApp()) {
+                $error = 'Market Official accounts cannot be made yet. Contact the municipal office.';
+            } else {
+                $extra = connectedToApp() ? [', status', $waits ? ", 'pending'" : ", 'active'"] : ['', ''];
+                $insert = mysqli_prepare($conn, "INSERT INTO users (full_name, email, password, profile_picture, user_type, created_at$extra[0]) VALUES (?, ?, ?, ?, ?, NOW()$extra[1])");
+                mysqli_stmt_bind_param($insert, 'sssss', $full_name, $email, $hashed_password, $profile_picture, $user_type);
+            }
             
-            if(mysqli_query($conn, $sql)) {
+            if($error) {
+                // shown above the form
+            } elseif(mysqli_stmt_execute($insert)) {
                 $user_id = mysqli_insert_id($conn);
                 
                 // Success message
-                $success = "Registration successful! You can now <a href='login.php'>login</a> to your account.";
+                $success = $waits
+                    ? 'Request sent. A Market Official must approve this account before you can log in.'
+                    : "Registration successful! You can now <a href='login.php'>log in</a> to your account.";
                 
                 // Clear form data
                 $email = $full_name = $user_type = '';
@@ -179,6 +192,7 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
         margin: 0 auto;
     }
     </style>
+    <link rel="stylesheet" href="css/app-theme.css?v=3">
 </head>
 <body>
     <!-- Navigation -->
@@ -186,7 +200,7 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
         <nav class="navbar">
             <div class="container nav-container">
                 <a href="home.php" class="logo">
-                    <img src="images/logo.png" alt="InCOWgnito Logo" style="height: 40px; margin-right: 10px;">
+                    <img src="images/app-logo.svg" alt="" style="height: 38px; margin-right: 10px;">
                     <span>InCOWgnito</span>
                 </a>
                 
@@ -212,6 +226,7 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
         <section class="auth-section">
             <div class="container">
                 <div class="auth-container">
+                    <a class="back-link" href="login.php"><i class="fas fa-arrow-left"></i> Log in</a>
                     <div class="auth-card">
                         <div class="auth-header">
                             <h2 class="auth-title">Create Account</h2>

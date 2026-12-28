@@ -190,6 +190,14 @@ $formatted_extracted .= "Municipality Brand: " . $ocr_fields['municipality_brand
 $formatted_extracted .= "Owner Brand: " . $ocr_fields['owner_brand'] . "\n";
 $formatted_extracted .= "============================================================\n";
 
+if (connectedToApp()) {
+    require_once '../api/lib.php';
+    if (one("SELECT 1 AS x FROM cow_registrations WHERE cow_id = ? AND approval = 'approved'", [$cow_id])) {
+        echo json_encode(['success' => false, 'error' => 'An approved cow cannot be changed here']);
+        exit;
+    }
+}
+
 // First check if this cow_id already exists
 $check_sql = "SELECT id FROM cow_registrations WHERE cow_id = '$cow_id'";
 $check_result = mysqli_query($conn, $check_sql);

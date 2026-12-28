@@ -15,7 +15,7 @@
         }
         
         .section-subtitle {
-            color: #800000;
+            color: #651c32;
             margin-bottom: 30px;
             text-align: center;
             font-size: 1.8rem;
@@ -49,7 +49,7 @@
             margin: 0 auto 20px;
             border-radius: 50%;
             overflow: hidden;
-            border: 5px solid #800000;
+            border: 5px solid #651c32;
         }
         
         .member-photo img {
@@ -59,7 +59,7 @@
         }
         
         .team-member h4 {
-            color: #800000;
+            color: #651c32;
             margin-bottom: 8px;
             font-size: 1.3rem;
         }
@@ -99,7 +99,7 @@
 
         .about-content { margin: 40px 0; }
         .about-text h3 {
-            color: #800000;
+            color: #651c32;
             margin: 30px 0 15px 0;
             font-size: 1.5rem;
         }
@@ -132,12 +132,12 @@
 
         .feature-card i {
             font-size: 2.5rem;
-            color: #800000;
+            color: #651c32;
             margin-bottom: 15px;
         }
 
         .feature-card h4 {
-            color: #800000;
+            color: #651c32;
             margin-bottom: 10px;
             font-size: 1.2rem;
         }
@@ -148,6 +148,7 @@
             line-height: 1.5;
         }
     </style>
+    <link rel="stylesheet" href="css/app-theme.css?v=3">
 </head>
 <body>
 
@@ -155,7 +156,7 @@
     <nav class="navbar">
         <div class="container nav-container">
             <a href="home.php" class="logo">
-                <img src="images/logo.png" alt="InCOWgnito Logo" style="height: 40px; margin-right: 10px;">
+                <img src="images/app-logo.svg" alt="" style="height: 38px; margin-right: 10px;">
                 <span>InCOWgnito</span>
             </a>
 
@@ -202,27 +203,27 @@
                     <h3>Key Features</h3>
                     <div class="features-grid">
                         <div class="feature-card">
-                            <i class="fas fa-robot"></i>
-                            <h4>AI Cow Recognition</h4>
-                            <p>Advanced computer vision to identify cows through unique biometric features</p>
+                            <i class="fas fa-cow"></i>
+                            <h4>Cow identification</h4>
+                            <p>The server PC finds the breed, gender and side of the cow in each photo</p>
                         </div>
 
                         <div class="feature-card">
                             <i class="fas fa-file-contract"></i>
-                            <h4>Digital Ownership</h4>
-                            <p>Secure digital certificates and immutable ownership records</p>
+                            <h4>Ownership records</h4>
+                            <p>Each approved cow has a certificate and a list of its owners</p>
                         </div>
 
                         <div class="feature-card">
                             <i class="fas fa-camera"></i>
-                            <h4>Multi-Angle Capture</h4>
-                            <p>Four-view image capture for comprehensive identification</p>
+                            <h4>Four photos</h4>
+                            <p>Front, back, left and right, so an official can compare the cow</p>
                         </div>
 
                         <div class="feature-card">
                             <i class="fas fa-search"></i>
-                            <h4>OCR Document Processing</h4>
-                            <p>Automatic extraction of information from cow documents</p>
+                            <h4>Certificate reading</h4>
+                            <p>The number, name and sex are read from a photo of the paper certificate</p>
                         </div>
                     </div>
                 </div>

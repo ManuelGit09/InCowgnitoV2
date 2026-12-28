@@ -11,7 +11,7 @@ if(!isset($_SESSION['user_id'])) {
     exit();
 }
 
-$cow_id = $_GET['cow_id'] ?? '';
+$cow_id = mysqli_real_escape_string($conn, $_GET['cow_id'] ?? '');
 $user_id = $_SESSION['user_id'];
 
 // Get main cow record
@@ -125,287 +125,14 @@ function showNotificationJs($message, $type = 'info') {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Complete Cow History - <?php echo $cow_id; ?></title>
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
-    <style>
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-            font-family: 'Inter', sans-serif;
-        }
-        body {
-            background: #f5f5f5;
-            padding: 30px;
-        }
-        .history-container {
-            max-width: 1200px;
-            margin: 0 auto;
-            background: white;
-            border-radius: 20px;
-            padding: 30px;
-            box-shadow: 0 10px 30px rgba(0,0,0,0.1);
-        }
-        .header {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            margin-bottom: 30px;
-            padding-bottom: 20px;
-            border-bottom: 2px solid #800000;
-        }
-        .header h1 {
-            color: #800000;
-        }
-        .cow-id {
-            background: #800000;
-            color: white;
-            padding: 10px 20px;
-            border-radius: 50px;
-            font-weight: bold;
-        }
-        .section {
-            margin-bottom: 40px;
-        }
-        .section-title {
-            color: #800000;
-            font-size: 1.5rem;
-            margin-bottom: 20px;
-            display: flex;
-            align-items: center;
-            gap: 10px;
-        }
-        .section-title i {
-            background: #800000;
-            color: white;
-            padding: 10px;
-            border-radius: 50%;
-            font-size: 1rem;
-        }
-        .grid-2 {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 30px;
-        }
-        .image-gallery {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-            gap: 20px;
-            margin-top: 15px;
-        }
-        .image-card {
-            border: 2px solid #800000;
-            border-radius: 10px;
-            overflow: hidden;
-            background: #f9f9f9;
-        }
-        .image-card img {
-            width: 100%;
-            height: 200px;
-            object-fit: cover;
-            display: block;
-        }
-        .image-card .label {
-            background: #800000;
-            color: white;
-            padding: 8px;
-            text-align: center;
-            font-size: 0.9rem;
-            font-weight: bold;
-        }
-        .image-card .timestamp {
-            padding: 5px;
-            text-align: center;
-            font-size: 0.8rem;
-            color: #666;
-            background: #f0f0f0;
-        }
-        .no-images {
-            grid-column: 1 / -1;
-            text-align: center;
-            padding: 40px;
-            background: #f9f9f9;
-            border-radius: 10px;
-            color: #666;
-            font-style: italic;
-        }
-        .history-table {
-            width: 100%;
-            border-collapse: collapse;
-            margin-top: 15px;
-        }
-        .history-table th {
-            background: #800000;
-            color: white;
-            padding: 10px;
-            text-align: left;
-        }
-        .history-table td {
-            padding: 10px;
-            border-bottom: 1px solid #e0e0e0;
-        }
-        .history-table tr:hover {
-            background: #fff5f5;
-        }
-        .badge {
-            padding: 5px 10px;
-            border-radius: 20px;
-            font-size: 0.8rem;
-            font-weight: bold;
-            display: inline-block;
-        }
-        .badge.current {
-            background: #28a745;
-            color: white;
-        }
-        .badge.past {
-            background: #6c757d;
-            color: white;
-        }
-        .btn {
-            padding: 10px 20px;
-            border: none;
-            border-radius: 50px;
-            font-weight: bold;
-            cursor: pointer;
-            text-decoration: none;
-            display: inline-flex;
-            align-items: center;
-            gap: 5px;
-            transition: all 0.3s;
-        }
-        .btn-primary {
-            background: #800000;
-            color: white;
-        }
-        .btn-primary:hover {
-            background: #600000;
-            transform: translateY(-2px);
-            box-shadow: 0 5px 15px rgba(128,0,0,0.3);
-        }
-        .btn-secondary {
-            background: #6c757d;
-            color: white;
-        }
-        .btn-secondary:hover {
-            background: #5a6268;
-            transform: translateY(-2px);
-        }
-        .action-bar {
-            display: flex;
-            gap: 15px;
-            margin-top: 30px;
-            justify-content: flex-end;
-            flex-wrap: wrap;
-        }
-        .info-box {
-            background: #f8f9fa;
-            border-left: 4px solid #800000;
-            padding: 15px;
-            margin: 10px 0;
-            border-radius: 0 8px 8px 0;
-        }
-        .debug-info {
-            background: #f0f0f0;
-            padding: 10px;
-            border-radius: 5px;
-            font-family: monospace;
-            font-size: 12px;
-            margin-top: 10px;
-            display: none;
-        }
-        .placeholder-img {
-            background: #f0f0f0;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            height: 200px;
-            color: #999;
-            font-size: 14px;
-        }
-        pre {
-            white-space: pre-wrap;
-            font-family: 'Courier New', monospace;
-            background: #f5f5f5;
-            padding: 15px;
-            border-radius: 5px;
-            border: 1px solid #e0e0e0;
-            max-height: 300px;
-            overflow-y: auto;
-            font-size: 13px;
-            line-height: 1.5;
-        }
-        
-        /* Notification Container */
-        .notification-container {
-            position: fixed;
-            top: 20px;
-            right: 20px;
-            z-index: 9999;
-        }
-        
-        .notification {
-            color: white;
-            padding: 15px 25px;
-            border-radius: 10px;
-            margin-bottom: 10px;
-            box-shadow: 0 5px 20px rgba(0,0,0,0.15);
-            font-weight: 500;
-            min-width: 350px;
-            max-width: 450px;
-            animation: slideInRight 0.3s ease-out;
-            display: flex;
-            align-items: center;
-            gap: 12px;
-            backdrop-filter: blur(10px);
-            border-left: 4px solid rgba(255,255,255,0.5);
-        }
-        
-        .notification.success {
-            background: linear-gradient(135deg, #28a745 0%, #20c997 100%);
-        }
-        
-        .notification.error {
-            background: linear-gradient(135deg, #dc3545 0%, #f56b6b 100%);
-        }
-        
-        .notification.warning {
-            background: linear-gradient(135deg, #ffc107 0%, #fd7e14 100%);
-        }
-        
-        .notification.info {
-            background: linear-gradient(135deg, #17a2b8 0%, #6f42c1 100%);
-        }
-        
-        .notification i {
-            font-size: 1.5rem;
-        }
-        
-        @keyframes slideInRight {
-            from {
-                transform: translateX(100%);
-                opacity: 0;
-            }
-            to {
-                transform: translateX(0);
-                opacity: 1;
-            }
-        }
-        
-        @keyframes slideOutRight {
-            from {
-                transform: translateX(0);
-                opacity: 1;
-            }
-            to {
-                transform: translateX(100%);
-                opacity: 0;
-            }
-        }
-    </style>
+    <title>Complete Cow History - <?php echo htmlspecialchars($cow['cow_id']); ?></title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="<?php echo fresh('css/cow-history.css'); ?>">
+    <link rel="stylesheet" href="<?php echo fresh('css/app-theme.css'); ?>">
 </head>
 <body>
-    <div class="history-container">
+    <a class="back-link no-print" href="dashboard.php?section=my_cows" style="display:flex;max-width:1200px;margin:0 auto 10px"><i class="fas fa-arrow-left"></i> My Cows</a>
+    <div class="history-container" style="box-shadow:var(--card)">
         <!-- Notification Container -->
         <div id="notification-container" class="notification-container"></div>
         
@@ -432,7 +159,7 @@ function showNotificationJs($message, $type = 'info') {
                     <p><strong>Registration Date:</strong> <?php echo date('F j, Y', strtotime($cow['registered_at'])); ?></p>
                     <p><strong>Current Owner:</strong> <?php echo htmlspecialchars($_SESSION['full_name']); ?></p>
                     <p><strong>Status:</strong> 
-                        <span class="badge" style="background:#800000; color:white;"><?php echo htmlspecialchars($selected_status); ?></span>
+                        <span class="badge" style="background:#651c32; color:white;"><?php echo htmlspecialchars($selected_status); ?></span>
                     </p>
                     
                     <!-- Record Status -->
@@ -467,12 +194,12 @@ function showNotificationJs($message, $type = 'info') {
         <!-- OCR Extracted Text Section -->
         <div class="section">
             <div class="section-title">
-                <i class="fas fa-file-alt"></i> OCR Extracted Information
+                <i class="fas fa-file-alt"></i> Certificate details
             </div>
             <div class="info-box">
                 <?php 
                 // Try to get extracted text from various sources
-                $display_text = 'No OCR data available';
+                $display_text = 'The certificate has not been read yet';
                 
                 // Check in ocr_data
                 if (!empty($ocr_data['extracted_text'])) {
@@ -506,10 +233,10 @@ function showNotificationJs($message, $type = 'info') {
             </div>
         </div>
         
-        <!-- AI Analysis Images Section -->
+        <!-- Cow photos Section -->
         <div class="section">
             <div class="section-title">
-                <i class="fas fa-robot"></i> AI Analysis Images
+                <i class="fas fa-camera"></i> Cow photos
             </div>
             <div class="image-gallery">
                 <?php 
@@ -588,7 +315,7 @@ function showNotificationJs($message, $type = 'info') {
                 if (!$has_ai_images) {
                     echo '<div class="no-images">';
                     echo '<i class="fas fa-image" style="font-size: 48px; color: #ccc; margin-bottom: 10px;"></i>';
-                    echo '<p>No AI analysis images available</p>';
+                    echo '<p>No checked photos yet</p>';
                     echo '</div>';
                 }
                 ?>
@@ -598,7 +325,7 @@ function showNotificationJs($message, $type = 'info') {
         <!-- OCR Extraction Images Section -->
         <div class="section">
             <div class="section-title">
-                <i class="fas fa-file-image"></i> OCR Document Images
+                <i class="fas fa-file-image"></i> Certificate photos
             </div>
             <div class="image-gallery">
                 <?php 
@@ -668,27 +395,11 @@ function showNotificationJs($message, $type = 'info') {
                 if (!$has_ocr_images) {
                     echo '<div class="no-images">';
                     echo '<i class="fas fa-file-image" style="font-size: 48px; color: #ccc; margin-bottom: 10px;"></i>';
-                    echo '<p>No OCR document images available</p>';
+                    echo '<p>No certificate photo yet</p>';
                     echo '</div>';
                 }
                 ?>
             </div>
-        </div>
-        
-        <!-- Debug Section (Hidden by default) -->
-        <div class="debug-info" id="debugInfo">
-            <h4>Debug Information:</h4>
-            <p><strong>AI Data:</strong> <?php echo htmlspecialchars(print_r($ai_data, true)); ?></p>
-            <p><strong>OCR Data:</strong> <?php echo htmlspecialchars(print_r($ocr_data, true)); ?></p>
-            <p><strong>Record Status:</strong> <?php echo $cow['record_status'] ?? 'not set'; ?></p>
-            <p><strong>Database Images:</strong> 
-                Front: <?php echo $cow['front_image'] ? '✅' : '❌'; ?>,
-                Left: <?php echo $cow['left_image'] ? '✅' : '❌'; ?>,
-                Right: <?php echo $cow['right_image'] ? '✅' : '❌'; ?>,
-                Back: <?php echo $cow['back_image'] ? '✅' : '❌'; ?>,
-                Document: <?php echo $cow['document_image'] ? '✅' : '❌'; ?>
-            </p>
-            <p><strong>PDF Files (disabled):</strong> PDF generation removed.</p>
         </div>
         
         <!-- Ownership History Section - FIXED WITH ERROR CHECKING -->
@@ -741,15 +452,12 @@ function showNotificationJs($message, $type = 'info') {
         
         <!-- Action Buttons -->
         <div class="action-bar">
-            <button class="btn btn-secondary" onclick="toggleDebug()">
-                <i class="fas fa-bug"></i> Toggle Debug
-            </button>
             <button class="btn btn-secondary" onclick="window.location.href='dashboard.php?section=my_cows'">
                 <i class="fas fa-arrow-left"></i> Back to My Cows
             </button>
-            <button class="btn btn-primary" onclick="window.print()">
+            <?php if(!connectedToApp() || $cow['approval'] === 'approved'): ?><button class="btn btn-primary" onclick="window.print()">
                 <i class="fas fa-print"></i> Print Complete History
-            </button>
+            </button><?php endif; ?>
         </div>
     </div>
     
@@ -775,7 +483,7 @@ function showNotificationJs($message, $type = 'info') {
         
         // Auto remove after 3 seconds
         setTimeout(() => {
-            notification.style.animation = 'slideOutRight 0.3s ease-out';
+            
             setTimeout(() => {
                 if (notification.parentNode) {
                     notification.parentNode.removeChild(notification);
@@ -784,14 +492,6 @@ function showNotificationJs($message, $type = 'info') {
         }, 3000);
     }
     
-    function toggleDebug() {
-        const debugInfo = document.getElementById('debugInfo');
-        if (debugInfo.style.display === 'none' || debugInfo.style.display === '') {
-            debugInfo.style.display = 'block';
-        } else {
-            debugInfo.style.display = 'none';
-        }
-    }
     
     // Check image loading and log URLs
     document.querySelectorAll('img').forEach(img => {

@@ -26,7 +26,7 @@ if(!isset($_SESSION['user_id'])) {
 }
 
 $user_id = $_SESSION['user_id'];
-$user_name = $_SESSION['full_name'] ?? 'Unknown';
+$user_name = mysqli_real_escape_string($conn, $_SESSION['full_name'] ?? 'Unknown');
 
 // Get POST data
 $input_id = isset($_POST['cow_id']) ? trim($_POST['cow_id']) : '';
@@ -80,6 +80,20 @@ $cow = mysqli_fetch_assoc($check_result);
 $cow_registration_id = $cow['id'];
 $cow_display_id = $cow['cow_id'];
 $current_status = $cow['record_status'] ?? 'active';
+
+// The same rules as in the app
+if (connectedToApp()) {
+    require_once '../api/lib.php';
+    $rules = one('SELECT id, approval FROM cow_registrations WHERE id = ?', [$cow_registration_id]);
+    $problem = null;
+    if ($rules['approval'] !== 'approved' && $action !== 'permanent_delete') $problem = 'This cow is not approved yet. You can only withdraw it.';
+    elseif ($action !== 'restore' && openTransfer($rules)) $problem = 'Cancel the transfer first';
+    if ($problem) {
+        echo json_encode(['success' => false, 'error' => $problem]);
+        exit();
+    }
+    if ($action !== 'restore') q('UPDATE listings SET active = 0 WHERE cow_registration_id = ?', [$cow_registration_id]);
+}
 
 // Perform action based on $action
 switch($action) {

@@ -19,6 +19,8 @@ import tempfile
 
 # Import YOUR engine with YOLO models
 from cow_engine import CowAIEngine
+from coat import find_patches
+import same_cow
 
 app = Flask(__name__)
 CORS(app, origins=['http://localhost', 'http://127.0.0.1', 'http://localhost/Thesis'])
@@ -193,6 +195,50 @@ def analyze():
         
         return jsonify(response)
             
+    except Exception as e:
+        traceback.print_exc()
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+# ============= ENDPOINT: Coat patches for the certificate =============
+@app.route('/api/cow/patches', methods=['POST'])
+def patches():
+    """
+    Coat patches of one side, placed on the Form 53 drawing
+    Expects: { "image": "base64...", "side": "Right" or "Left" }
+    """
+    try:
+        data = request.json or {}
+        side = 'Left' if data.get('side') == 'Left' else 'Right'
+        raw = base64.b64decode(data.get('image', '').split(',')[-1])
+        image = cv2.imdecode(np.frombuffer(raw, np.uint8), cv2.IMREAD_COLOR) if raw else None
+        if image is None:
+            return jsonify({'success': False, 'error': 'Invalid image'}), 400
+        if not engine.models.get('segmentation'):
+            return jsonify({'success': False, 'error': 'yolov8n-seg.pt is not loaded'}), 503
+        return jsonify({'success': True, 'coat': find_patches(engine.models['segmentation'], image, side)})
+    except Exception as e:
+        traceback.print_exc()
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+# ============= ENDPOINT: Was this cow registered before? =============
+@app.route('/api/cow/same', methods=['POST'])
+def same():
+    """
+    Expects: { "photos": {"left": "base64..." or a file name in uploads/cows}, "cows": {"COW-2026-0001": {"left": "file.jpg"}}, "deep": true }
+    Returns: { "found": {"COW-2026-0001": {"same": ["left"], "alike": []}} }
+    """
+    try:
+        data = request.json or {}
+        photos = {}
+        for view, photo in (data.get('photos') or {}).items():
+            if photo.startswith('data:'):
+                photo = cv2.imdecode(np.frombuffer(base64.b64decode(photo.split(',')[-1]), np.uint8), cv2.IMREAD_COLOR)
+            else:
+                photo = same_cow._open(photo)
+            if photo is not None:
+                photos[view] = photo
+        deep = bool(data.get('deep')) and bool(engine.models.get('segmentation'))
+        return jsonify({'success': True, 'found': same_cow.compare(engine.models.get('segmentation'), photos, data.get('cows') or {}, deep)})
     except Exception as e:
         traceback.print_exc()
         return jsonify({'success': False, 'error': str(e)}), 500
@@ -519,4 +565,4 @@ if __name__ == '__main__':
     print("   POST /api/cow/batch_process")
     print("\n" + "="*70 + "\n")
     
-    app.run(host='0.0.0.0', port=5000, debug=False, threaded=True)
+    app.run(host='127.0.0.1', port=5000, debug=False, threaded=True)

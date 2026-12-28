@@ -1,0 +1,152 @@
+InCOWgnito - SYSTEM PROGRESS
+Last updated: 28 December 2026
+Full description: InCOWgnito_Features_v3.0.pdf
+How to run the server PC and the API keys: OPERATING_GUIDE.md
+
+  [x] done    [~] built, but not fully tested    [ ] not done yet
+
+How to update: change the mark in front of an item, change the date
+above, and add a line to the HISTORY at the bottom.
+
+
+1. ACCOUNTS AND ROLES
+  [x] Two roles only: Farmer / Livestock Owner, and Market Official
+      (Field Staff and Market Official are the same position)
+  [x] New Market Officials must be approved by another official
+  [x] Officials can suspend accounts and set a new password
+  [x] Real database updated to the new roles, with a backup
+  [x] Second Market Official account added (Robert). An official
+      cannot approve a cow that they own
+
+2. REGISTRATION (farmers, on any phone or PC)
+  [~] Website: four photos + certificate + purpose, then send
+  [~] App: the same, with a camera screen for each side
+  [x] Cow stays pending until it is approved
+  [x] A returned cow can be corrected and sent again
+  [x] Officials can register a cow for a farmer without an account
+  [x] Reference number COW-2026-0000 and a random PIN
+  [x] Every photo first asks: use camera, or upload a photo
+
+3. CHECKING (server PC only) AND APPROVAL
+  [~] Identify breed, gender and side (YOLO). The breed model
+      (breed.pt) calls most Brahman cows Native. It must be trained
+      again with more Brahman photos. Until then officials are warned
+  [x] Write the description of the cow (BLIP)
+  [x] Read the certificate (OCR), tested with Google Gemini
+  [x] All of this starts by itself when a cow is sent (worker.php).
+      About one minute for each cow
+  [x] Duplicate check: the same photos or certificate number are
+      stopped. A coat that looks the same must be compared by an
+      official before approval. Tested with few real cows
+  [x] Officials can remove a cow that was approved twice
+  [x] One program for the server PC, without commands: InCOWgnito on
+      the desktop. Start, stop, Gemini key and backup
+  [x] Clear message when a check fails, for example a wrong API key
+  [x] Approve, needs correction, or reject, with a reason
+  [x] Other devices cannot run the AI, even with an official's account
+  [x] Officials in the field can approve when online, after the
+      server PC finished its check. Offline they only pre-register
+  [x] An online official is told when a check is finished, with the
+      result and a button to approve (app and website)
+  [~] Phone notification while the app is closed. Built, not yet
+      tested on a real phone
+  [x] An official can approve a cow that they registered themselves
+
+4. MOBILE APP
+  [x] All screens, following the approved design
+  [x] Back button on every page except splash, log-in and Home
+  [~] Saves cows without internet and syncs by itself
+  [~] Saved records, certificates and chats open without internet
+  [~] App rules on the server (written, not yet tested on the
+      running system)
+  [~] Opening the app from the website without logging in again
+  [x] Follows Android guidance: touch areas of 48 px, clear focus
+      mark, sideways and tablet screens
+  [~] Opens without internet after the first visit, and can be
+      installed from the browser. On phones this needs HTTPS
+  [ ] Test with a real phone
+  [x] Camera guide: too far or too near, also without internet.
+      Tested with photos, not yet with a real phone camera
+  [ ] Check the photo side on the phone without internet
+  [~] Android install file (APK) with a download page. Built and
+      signed. An earlier version runs on a real phone
+
+5. WEBSITE
+  [x] Same look as the app, on PC and phone screens
+  [x] Pages follow the role of the user
+  [x] The owner's QR code opens the certificate. Others see a
+      partly hidden name, like in GCash
+  [x] Public page to verify a cow by QR code or reference number
+  [x] Follows the website guide: no decorative gradients, blur or
+      emojis; plain wording; clear empty messages
+  [x] dashboard.php divided into smaller files by job
+  [~] Menu links to the app pages: market, chat, transfers, reports
+
+6. CERTIFICATE, MARKET AND TRANSFERS
+  [x] Certificate that follows the sample, with the cow drawing
+  [x] Brands, scars, cowlicks and slit ears drawn by hand
+  [x] Coat patches marked automatically when available. A wrong patch
+      can be removed on the Form 53 page
+  [x] Description of the cow on the certificate. The official can
+      correct it before approving
+  [~] Marketplace, saved listings and chat
+  [~] Ownership transfer: owner starts, buyer accepts, official approves
+  [ ] Final wording at the bottom of the certificate
+
+7. BEFORE REAL USE
+  [ ] Protect the website's private files. URGENT: the file with the
+      API key can be opened in the browser. See OPERATING_GUIDE.md,
+      part 4
+  [ ] Delete the old API keys that are written in older files and Git
+  [ ] One full registration on the running system, start to finish
+  [ ] Put the system online with HTTPS and set its real address,
+      so QR codes and phone cameras work outside the office
+  [ ] Try it with real farmers and officials
+
+8. LATER, OR IN ANOTHER COPY OF THE WEBSITE
+  The PDF lists these for versions 1.2 to 2.1, but they are not in the
+  copy that is running now. To confirm: is there a newer copy?
+  [ ] Find a cow by photo (the duplicate check is done, see 3)
+  [ ] GPS location and map (cows are listed by place for now)
+  [ ] CSV export, email alerts and browser notifications
+
+
+HISTORY (newest first)
+  28 Dec 2026  Descriptions fixed: the AI saw red and blue swapped, and
+               also described labels and screens. Officials can correct
+               breed, gender and description in the app too. Found: the
+               breed model does not recognise Brahman cows.
+  28 Dec 2026  The finished check (breed, sex, certificate number) is now
+               sent to the officials who are online, so they can approve
+               at once. Lists show "Ready to approve" and "Being checked".
+  28 Dec 2026  Officials can approve cows that they registered. The cow
+               drawing in the camera was replaced by a distance guide.
+  28 Dec 2026  Android app file and download page added. Officials in the
+               field can approve after the server PC's check.
+               Fixed: QR codes printed from the server PC pointed to
+               "localhost", so phones could not open them.
+  28 Dec 2026  Duplicate check added. There was none in this copy, so the
+               same cow could be registered twice.
+               Server PC now runs with one desktop icon, without XAMPP
+               or commands. Guide updated.
+  28 Dec 2026  Breed, description, coat patches and certificate reading
+               now start by themselves on the server PC. Description and
+               patches added to the certificate. Every photo asks for
+               camera or upload. OPERATING_GUIDE.md written.
+               Fixed: website photos could be saved in a wrong folder,
+               so the check did not find them.
+  28 Dec 2026  Market Official account added for Robert. App and website
+               checked against the two design guides and corrected.
+  28 Dec 2026  PDF updated to version 3.0. This progress file started.
+  28 Dec 2026  Identifying, description, certificate reading and
+               approval moved to the server PC only.
+               Fixed: gender was always Male; description never loaded;
+               start_apis.bat started the wrong Python.
+  28 Dec 2026  Field Staff and Market Official made one role.
+               Database backed up and updated.
+  28 Dec 2026  Website follows the roles: farmers pre-register,
+               officials approve. Certificate photo is now saved.
+  28 Dec 2026  App connected to the website and its database.
+               Website got the look of the app.
+  28 Dec 2026  Mobile app built from the approved screens.
+               Certificate made to follow the sample.
