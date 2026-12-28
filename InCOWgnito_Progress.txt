@@ -1,4 +1,5 @@
 InCOWgnito - SYSTEM PROGRESS
+Status: DRAFT CODE. Not the final version
 Last updated: 28 December 2026
 Full description: InCOWgnito_Features_v3.0.pdf
 How to run the server PC and the API keys: OPERATING_GUIDE.md
@@ -29,9 +30,15 @@ above, and add a line to the HISTORY at the bottom.
 
 3. CHECKING (server PC only) AND APPROVAL
   [~] Identify breed, gender and side (YOLO). The breed model
-      (breed.pt) calls most Brahman cows Native. It must be trained
-      again with more Brahman photos. Until then officials are warned
-  [x] Write the description of the cow (BLIP)
+      (breed.pt) calls most Brahman cows Native. Holstein is good.
+      Officials are warned to check the breed
+  [ ] Train the breed model again. The first training used about 300
+      photos and scored 69%. Needed: the old C:\Breed folder and at
+      least 100 photos of different cows for each breed
+  [x] Officials can correct the breed, gender and description before
+      approving, in the app and on the website
+  [x] Write the description of the cow (BLIP). Small mistakes are
+      still possible
   [x] Read the certificate (OCR), tested with Google Gemini
   [x] All of this starts by itself when a cow is sent (worker.php).
       About one minute for each cow
@@ -55,7 +62,8 @@ above, and add a line to the HISTORY at the bottom.
 4. MOBILE APP
   [x] All screens, following the approved design
   [x] Back button on every page except splash, log-in and Home
-  [~] Saves cows without internet and syncs by itself
+  [~] Saves cows without internet and syncs by itself. Sending from
+      a real phone works; the offline part is not yet tested there
   [~] Saved records, certificates and chats open without internet
   [~] App rules on the server (written, not yet tested on the
       running system)
@@ -64,7 +72,8 @@ above, and add a line to the HISTORY at the bottom.
       mark, sideways and tablet screens
   [~] Opens without internet after the first visit, and can be
       installed from the browser. On phones this needs HTTPS
-  [ ] Test with a real phone
+  [~] Test with a real phone. Cows were sent from one phone on the
+      office Wi-Fi, and the server PC checked them
   [x] Camera guide: too far or too near, also without internet.
       Tested with photos, not yet with a real phone camera
   [ ] Check the photo side on the phone without internet
@@ -97,7 +106,9 @@ above, and add a line to the HISTORY at the bottom.
   [ ] Protect the website's private files. URGENT: the file with the
       API key can be opened in the browser. See OPERATING_GUIDE.md,
       part 4
-  [ ] Delete the old API keys that are written in older files and Git
+  [ ] Delete the old Google API keys
+  [ ] Make the GitHub repository private
+  [x] Draft code on GitHub, branch version-3
   [ ] One full registration on the running system, start to finish
   [ ] Put the system online with HTTPS and set its real address,
       so QR codes and phone cameras work outside the office
@@ -112,6 +123,8 @@ above, and add a line to the HISTORY at the bottom.
 
 
 HISTORY (newest first)
+  28 Dec 2026  Draft code pushed to GitHub, branch version-3. Private
+               photos, certificates and keys were left out.
   28 Dec 2026  Descriptions fixed: the AI saw red and blue swapped, and
                also described labels and screens. Officials can correct
                breed, gender and description in the app too. Found: the
