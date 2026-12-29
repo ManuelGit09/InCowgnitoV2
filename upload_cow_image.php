@@ -38,6 +38,13 @@ if (!defined('COW_UPLOAD_PATH')) {
 
 $response = ['success' => false];
 
+// "Remove all photos": the next registration starts without photos
+if (isset($_POST['clear'])) {
+    unset($_SESSION['cow_images']);
+    echo json_encode(['success' => true]);
+    exit;
+}
+
 // Check if file and view are present
 if (!isset($_FILES['image']) || !isset($_POST['view'])) {
     $response['error'] = 'Missing image or view parameter';

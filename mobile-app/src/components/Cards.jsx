@@ -37,17 +37,18 @@ export const IconTile = ({ icon, size = 44, radius = 13, iconSize = 21, classNam
 )
 
 /** 64px row: icon, title, details and an optional arrow. `compact` is the smaller dashboard style. */
-export function ListRow({ icon, title, children, to, onClick, compact = false }) {
-  const Tag = to ? Link : onClick ? 'button' : 'div'
+export function ListRow({ icon, title, children, to, href, onClick, compact = false }) {
+  const Tag = to ? Link : href ? 'a' : onClick ? 'button' : 'div'
+  const go = to ? { to } : href ? { href, target: '_blank', rel: 'noreferrer' } : onClick ? { type: 'button', onClick } : {}
   return (
-    <Tag to={to} type={onClick && 'button'} onClick={onClick}
-      className={`flex h-64 w-full shrink-0 items-center gap-10 bg-white text-left outline-card ${compact ? 'rounded-13 px-11' : 'rounded-15 pr-15 pl-10'}`}>
+    <Tag {...go}
+      className={`web-cell flex h-64 w-full shrink-0 items-center gap-10 bg-white text-left outline-card ${compact ? 'rounded-13 px-11' : 'rounded-15 pr-15 pl-10'}`}>
       <IconTile icon={icon} size={compact ? 34 : 44} radius={compact ? 10 : 13} iconSize={compact ? 19 : 21} />
       <span className={`flex min-w-0 flex-1 flex-col ${compact ? '-mt-2 gap-4' : 'gap-2'}`}>
         <span className={compact ? 'text-[13px] leading-16 font-semibold' : 'type-strong'}>{title}</span>
         {children && <span className="type-small truncate text-muted">{children}</span>}
       </span>
-      {(to || onClick) && <Icon name="chevronRight" size={18} className="text-maroon" />}
+      {(to || href || onClick) && <Icon name="chevronRight" size={18} className="text-maroon" />}
     </Tag>
   )
 }

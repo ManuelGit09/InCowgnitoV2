@@ -42,7 +42,7 @@ export function useDistance(video, live) {
       timer = setTimeout(look, 400)
     }
     worker.onerror = () => setHint(null)
-    worker.postMessage({ model: new URL('animal-size.onnx', document.baseURI).href })
+    worker.postMessage({ model: new URL('animal-outline.onnx', document.baseURI).href })
     return () => { clearTimeout(timer); worker.terminate(); setHint(null) }
   }, [video, live])
   return hint

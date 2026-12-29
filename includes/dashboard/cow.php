@@ -1,8 +1,7 @@
 <?php if(!isset($section)) { http_response_code(404); exit; } // part of dashboard.php ?>
 <!-- ===== VIEW CERTIFICATE - REDESIGNED WITH IMAGE-DESCRIPTION PAIRS ===== -->
-<div class="certificate-view-container">
-    <div class="certificate-header">
-        <h2>Cow record: <?php echo htmlspecialchars($view_cow['cow_id']); ?></h2>
+<div class="page-header review-title">
+        <h1>Cow record: <?php echo htmlspecialchars($view_cow['cow_id']); ?></h1>
         <?php 
         $cert_status = 'Pending';
         if(!empty($view_cow['additional_notes'])) {
@@ -12,7 +11,8 @@
         }
         ?>
         <span><?php echo approvalChip($view_cow); ?> <span class="certificate-badge"><?php echo htmlspecialchars($cert_status); ?></span></span>
-    </div>
+</div>
+<div class="certificate-view-container">
 
     <?php if(!empty($view_cow['decision_reason']) && ($view_cow['approval'] ?? '') !== 'approved'): ?>
     <p class="note warn"><strong>Reason:</strong> <?php echo htmlspecialchars($view_cow['decision_reason']); ?> <a href="app/?web=1#/cows/<?php echo rawurlencode($view_cow['cow_id']); ?>">Open in the app</a></p>
@@ -70,10 +70,10 @@
 
                         // Get description for this view
                         $description = '';
-                        if (!empty($descriptions) && isset($descriptions[$view_key])) {
+                        if (function_exists('photoText') && ($said = photoText((array) $ai_data, $view_key)) !== '') {
+                            $description = htmlspecialchars($said);
+                        } elseif (!empty($descriptions[$view_key])) {
                             $description = nl2br(htmlspecialchars($descriptions[$view_key]));
-                        } elseif (!empty($ai_data) && isset($ai_data['descriptions'][$view_key])) {
-                            $description = nl2br(htmlspecialchars($ai_data['descriptions'][$view_key]));
                         } else {
                             $description = '<em class="text-muted">No description available for this view</em>';
                         }

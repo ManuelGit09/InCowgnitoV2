@@ -1,6 +1,6 @@
 InCOWgnito - SYSTEM PROGRESS
 Status: DRAFT CODE. Not the final version
-Last updated: 28 December 2026
+Last updated: 29 December 2026
 Full description: InCOWgnito_Features_v3.0.pdf
 How to run the server PC and the API keys: OPERATING_GUIDE.md
 
@@ -16,6 +16,12 @@ above, and add a line to the HISTORY at the bottom.
   [x] New Market Officials must be approved by another official
   [x] Officials can suspend accounts and set a new password
   [x] Real database updated to the new roles, with a backup
+  [x] A new account must give a permanent address: province, city or
+      municipality and barangay. House number and street are optional
+  [x] Cattle map for officials, made from these addresses: cows per
+      barangay of Padre Garcia (app and website). Owners from other
+      towns are in a separate list
+  [ ] The 4 accounts from before this rule must add their address
   [x] Second Market Official account added (Robert). An official
       cannot approve a cow that they own
 
@@ -26,7 +32,16 @@ above, and add a line to the HISTORY at the bottom.
   [x] A returned cow can be corrected and sent again
   [x] Officials can register a cow for a farmer without an account
   [x] Reference number COW-2026-0000 and a random PIN
+  [x] Owner without an account: the PIN opens the certificate for
+      printing one time. An official can make a new PIN
   [x] Every photo first asks: use camera, or upload a photo
+  [x] A cow photo is checked before it is sent, in the app and on the
+      website. If it is not a cow, it is refused and another photo is
+      needed. A photo of the wrong side is refused too: only Back or
+      Try another photo. Not yet tried with a real phone camera
+  [~] The four photos must be of one cow. A photo with a clearly
+      different coat is refused, also without internet. Cows of the
+      same colour cannot be told apart, so an official must look
 
 3. CHECKING (server PC only) AND APPROVAL
   [~] Identify breed, gender and side (YOLO). The breed model
@@ -49,6 +64,8 @@ above, and add a line to the HISTORY at the bottom.
   [x] One program for the server PC, without commands: InCOWgnito on
       the desktop. Start, stop, Gemini key and backup
   [x] Clear message when a check fails, for example a wrong API key
+  [x] The server PC compares the colours in the four photos too. If
+      they look mixed, the official must compare them before approving
   [x] Approve, needs correction, or reject, with a reason
   [x] Other devices cannot run the AI, even with an official's account
   [x] Officials in the field can approve when online, after the
@@ -58,6 +75,21 @@ above, and add a line to the HISTORY at the bottom.
   [~] Phone notification while the app is closed. Built, not yet
       tested on a real phone
   [x] An official can approve a cow that they registered themselves
+  [x] The decision is sent to the owner, with the status and the
+      reason: in the account, and by email
+  [x] An owner without an account needs an email address or a mobile
+      number before an official can decide
+  [x] Emails through Gmail. The first 3 real emails were sent
+  [x] An owner with only a mobile number: an official sends the ready
+      text or calls, then marks it as told
+  [ ] Text messages sent by the system itself. This needs a paid
+      text message service
+  [x] Cow already registered: the owner gets the reason, and the
+      official in charge is told
+  [x] Action history: registrations approved, rejected or sent back,
+      and who decided. It cannot be changed or deleted in the system.
+      Officials see all decisions, farmers those of their own cows.
+      Other actions are kept in the database, but not shown
 
 4. MOBILE APP
   [x] All screens, following the approved design
@@ -76,15 +108,24 @@ above, and add a line to the HISTORY at the bottom.
       office Wi-Fi, and the server PC checked them
   [x] Camera guide: too far or too near, also without internet.
       Tested with photos, not yet with a real phone camera
-  [ ] Check the photo side on the phone without internet
+  [x] Check the cow and the photo side on the phone, also without
+      internet. Tested in a browser, not yet on a real phone
   [~] Android install file (APK) with a download page. Built and
       signed. An earlier version runs on a real phone
+  [~] Automatic update, on or off in Account, App updates. When it is
+      off, the phone is reminded once a day. Tested in a browser, not
+      yet on a real phone
 
 5. WEBSITE
-  [x] Same look as the app, on PC and phone screens
+  [x] Same colours as the app. Pages fill the whole computer screen
+  [x] Every page has the design of the Overview: side menu, maroon
+      banner, white cards. Also Marketplace, Messages, Transfers,
+      All cattle, Owners and Reports. No Home button
+  [x] The thesis logo is in the browser tab on every page
   [x] Pages follow the role of the user
-  [x] The owner's QR code opens the certificate. Others see a
-      partly hidden name, like in GCash
+  [x] The owner's QR code opens the certificate. Others, or a person
+      with only the reference number, see: registered, verified,
+      status, purpose, and where and when it was registered
   [x] Public page to verify a cow by QR code or reference number
   [x] Follows the website guide: no decorative gradients, blur or
       emojis; plain wording; clear empty messages
@@ -96,6 +137,9 @@ above, and add a line to the HISTORY at the bottom.
   [x] Brands, scars, cowlicks and slit ears drawn by hand
   [x] Coat patches marked automatically when available. A wrong patch
       can be removed on the Form 53 page
+  [x] Brands and a white forehead mark are drawn on the certificate.
+      Faint brands can be missed. Not found: brands on cows with many
+      patches, scars, cowlicks, slit ears. These are drawn by hand
   [x] Description of the cow on the certificate. The official can
       correct it before approving
   [~] Marketplace, saved listings and chat
@@ -103,9 +147,7 @@ above, and add a line to the HISTORY at the bottom.
   [ ] Final wording at the bottom of the certificate
 
 7. BEFORE REAL USE
-  [ ] Protect the website's private files. URGENT: the file with the
-      API key can be opened in the browser. See OPERATING_GUIDE.md,
-      part 4
+  [x] Protect the website's private files (see 9)
   [ ] Delete the old Google API keys
   [ ] Make the GitHub repository private
   [x] Draft code on GitHub, branch version-3
@@ -118,11 +160,65 @@ above, and add a line to the HISTORY at the bottom.
   The PDF lists these for versions 1.2 to 2.1, but they are not in the
   copy that is running now. To confirm: is there a newer copy?
   [ ] Find a cow by photo (the duplicate check is done, see 3)
-  [ ] GPS location and map (cows are listed by place for now)
-  [ ] CSV export, email alerts and browser notifications
+  [x] Map of cattle by barangay (see part 1). It does not use GPS
+  [ ] CSV export and browser notifications
+
+
+9. GOING ONLINE
+  [x] Private files cannot be opened in a browser (.htaccess): keys,
+      Git folder, old databases, programs, notes and test pages
+  [x] Online visitors can never act as the server PC
+  [x] Tailscale Funnel on the server PC: free HTTPS address, for the
+      thesis defense
+  [x] The online address is in the QR codes
+  [ ] Delete the old Google keys and make new ones
+  [ ] Test on real phones: mobile data, offline, then online again
+  [ ] Final testing, with a better breed model
 
 
 HISTORY (newest first)
+  29 Dec 2026  The app can update itself, or remind the person to update.
+               New app file. Phones must install this one by hand.
+  29 Dec 2026  The PIN now prints the certificate one time, without an
+               account. With only the reference number, the name, breed
+               and photos are no longer shown. New app file.
+  29 Dec 2026  Action history shows only decisions on registrations and
+               who decided. Cattle map shows only Padre Garcia. Contact
+               email on the website is incowgnitov2@gmail.com. New app
+               file.
+  29 Dec 2026  Brands and white forehead marks are found in the photos
+               and drawn on the certificate. The description now uses
+               what is measured: colour, brands, marks, patches, tail.
+               COW-2026-1205 was updated. New app file.
+  29 Dec 2026  The app log-in no longer asks for the account type. The
+               system knows it from the account, as on the website.
+               Emails changed so that Gmail trusts them more.
+  29 Dec 2026  Permanent address is required when an account is made,
+               and for farmers without an account. New Cattle map by
+               municipality and barangay. New app file.
+  29 Dec 2026  Photos of different cows in one registration are refused
+               when the coats are clearly different. The official gets
+               a warning. Found: COW-2026-4738 is approved with photos
+               of different cows. New app file.
+  29 Dec 2026  Gmail account set on the server PC. The first real
+               emails were sent.
+  29 Dec 2026  Notifications for each decision, in the account and by
+               email. Owners without an account need an email or mobile
+               number. Double registrations are explained to the owner
+               and the official in charge. Action history added for
+               officials and farmers. New app file.
+  29 Dec 2026  Started going online. Private files are blocked in the
+               browser. The website is online with Tailscale Funnel:
+               https://incowgnitov2.tail692dfc.ts.net/incowgnito/
+  29 Dec 2026  All website pages now look like the Overview, also the
+               pages shared with the app. Home buttons removed from
+               the website. Thesis logo in every browser tab.
+  29 Dec 2026  Website pages now fill the whole computer screen. The side
+               check no longer mixes up front and back so often, and the
+               wrong side can no longer be used.
+  29 Dec 2026  Photos are checked for a cow and the right side before
+               they are sent (app and website). Fixed: show password on
+               the log-in page, and the phone menu on log-in and sign-up.
   28 Dec 2026  Draft code pushed to GitHub, branch version-3. Private
                photos, certificates and keys were left out.
   28 Dec 2026  Descriptions fixed: the AI saw red and blue swapped, and

@@ -64,11 +64,11 @@ def main():
         run(JAVA / "java", "-cp", TOOLS / "lib/d8.jar", "com.android.tools.r8.D8", "--min-api", "24", "--lib", PLATFORM, "--output", work, *(work / "classes").rglob("*.class"))
         with zipfile.ZipFile(work / "app.apk", "a", zipfile.ZIP_DEFLATED) as apk:
             apk.write(work / "classes.dex", "classes.dex")
-            # Only the files of the newest build: index.html and what sw.js lists
+            # Only the files of the newest build: index.html, what sw.js lists, and all address lists
             listed = (ROOT / "app/sw.js").read_text("utf-8")
             for f in (ROOT / "app").rglob("*"):
                 name = f.relative_to(ROOT / "app").as_posix()
-                if f.is_file() and (name == "index.html" or f'"{name}"' in listed):
+                if f.is_file() and (name == "index.html" or name.startswith("places/") or f'"{name}"' in listed):
                     apk.write(f, f"assets/app/{name}")
         run(TOOLS / "zipalign", "-f", "-p", "4", work / "app.apk", work / "aligned.apk")
         store, password = key()

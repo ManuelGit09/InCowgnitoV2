@@ -104,3 +104,29 @@
 @media (prefers-reduced-motion: no-preference) {
   .scan-line { animation: scan-line 1.8s ease-in-out infinite alternate; }
 }
+
+/* Screens opened from the website on a computer (components/Website.jsx). The card holds a grid:
+   rows and fields (web-cell) stand side by side, everything else takes the full width. */
+.web-card { padding: 18px; border-radius: 17px; background: #fff; box-shadow: inset 0 0 0 1px var(--color-line); }
+.web-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 14px; align-items: start; }
+.web-grid > *, .web-grid > .contents > * { grid-column: 1 / -1; }
+.web-grid > .web-cell { grid-column: auto; }
+.web-grid > .web-cards { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px; }
+.web-cards article > :is(img, [role='img']) { height: 200px; }
+.web-grid > .web-photos { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.web-grid > .web-search { width: min(640px, 100%); }
+.web-grid > .type-strong.w-full, .web-actions > .type-strong { flex: none; width: auto; min-width: 200px; padding-inline: 20px; justify-self: start; }
+.web-grid > .web-buttons { justify-self: start; grid-template-columns: repeat(2, minmax(0, 200px)); width: 100%; }
+/* Buttons inside a group keep their normal size, and values stay near their labels. */
+.web-grid > div:not(.web-cell) > .web-buttons { justify-content: start; grid-template-columns: repeat(2, minmax(0, 200px)); }
+.web-grid > dl { width: min(760px, 100%); }
+.web-card:empty { display: none; }
+.web-actions { display: flex; gap: 10px; }
+.web-actions:has(form) { position: sticky; bottom: -18px; z-index: 1; padding: 10px 0; background: #fff; }
+.web-card .web-photo { width: 100%; height: auto; aspect-ratio: 4 / 3; }
+.web-dark { background: var(--color-maroon-dark); color: #fff; }
+.web-dark > div { display: flex; flex-direction: column; gap: 15px; width: min(480px, 100%); margin-inline: auto; }
+.web-dark .web-actions { justify-content: center; }
+.web-page .sheet { align-items: center; }
+.web-page .sheet > div { border-radius: 20px; }
+.web-page :is(a, button):hover:not(:disabled) { filter: brightness(0.97); }

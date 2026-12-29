@@ -21,6 +21,17 @@ function T({ children, x, y, w, size, color, bold, center }) {
       textLength={tight ? w * U : undefined} lengthAdjust={tight ? 'spacingAndGlyphs' : undefined}>{children}</text>
   )
 }
+/** Long text in lines of w millimetres */
+function wrap(text, w, size) {
+  pen.font = `400 ${size * 0.352778 * U}px ${FONT}`
+  const lines = ['']
+  for (const word of text.split(' ')) {
+    const next = `${lines.at(-1)} ${word}`.trim()
+    if (pen.measureText(next).width <= w * U || !lines.at(-1)) lines[lines.length - 1] = next
+    else lines.push(word)
+  }
+  return lines
+}
 const Title = ({ y, children }) => <T x={INSET} y={y} w={170} size={11} color={MAROON} bold>{children}</T>
 const Box = ({ x, y, w, h }) => <rect x={x * U} y={y * U} width={w * U} height={h * U} fill="none" stroke={BORDER} strokeWidth={0.2 * U} />
 
@@ -71,7 +82,8 @@ export default function CertificatePages({ c, className = '' }) {
       {part.map((r, i) => <HistoryRow key={i} cells={[r.to ? r.owner : `${r.owner} (current)`, r.how, r.from, r.to || 'now']} y={y + 8.74 + 6.6 * i} bold={!r.to} />)}
     </>
   )
-  const line = c.description ? 5.5 : 6.2 // eight rows need the space of seven
+  const about = c.description ? wrap(c.description, 147, 9.5) : []
+  const line = about.length > 1 ? 5 : about.length ? 5.5 : 6.2 // the description needs the space of the other rows
   const photoW = (WIDTH - 3 * GAP) / 4, sideW = (WIDTH - GAP) / 2
 
   return pages.map((part, page) => (
@@ -85,9 +97,10 @@ export default function CertificatePages({ c, className = '' }) {
         <T x={40} y={26.42} w={155} size={7.5} color="#fff">{`Printed ${c.printedAt} by ${c.printedBy}`}</T>
 
         <T x={INSET} y={48.44} w={140} size={20} color={MAROON} bold>{c.id}</T>
-        {[['Owner', c.owner], ['Breed', c.breed], ['Sex', c.sex], ['Purpose', c.purpose], ['Registered', c.registered], ['Record status', c.status], ['Location', c.location], ...(c.description ? [['Description', c.description]] : [])].map(([label, value], i) => (
+        {[['Owner', c.owner], ['Breed', c.breed], ['Sex', c.sex], ['Purpose', c.purpose], ['Registered', c.registered], ['Record status', c.status], ['Location', c.location], ...(about.length ? [['Description', about[0]]] : [])].map(([label, value], i) => (
           <g key={label}><T x={INSET} y={55.24 + line * i} w={31} size={9.5} color={LABEL}>{label}</T><T x={48} y={55.24 + line * i} w={i > 6 ? 147 : 110} size={9.5} color={TEXT}>{value}</T></g>
         ))}
+        {about.slice(1, 3).map((text, i) => <T key={text} x={48} y={55.24 + line * 7 + 4.2 * (i + 1)} w={147} size={9.5} color={TEXT}>{text}</T>)}
         <Qr value={c.verifyUrl} />
         <T x={163} y={73.24} w={32} size={6.5} color={NOTE} center>Scan to check this cow</T>
         <T x={163} y={76.1} w={32} size={6.5} color={NOTE} center>on InCOWgnito</T>
@@ -118,7 +131,7 @@ export default function CertificatePages({ c, className = '' }) {
             </g>
           )
         })}
-        <T x={INSET} y={keyY} w={178} size={7} color={LABEL}>Key: coloured areas are coat patches found by the AI and checked by the owner; dark red = brand, dashed line = scar, blue spiral = cowlick,</T>
+        <T x={INSET} y={keyY} w={178} size={7} color={LABEL}>Key: coloured areas are coat patches and white marks found by the AI and checked by the owner; dark red = brand, dashed line = scar, blue spiral = cowlick,</T>
         <T x={INSET} y={keyY + 3.07} w={178} size={7} color={LABEL}>red V = slit ear (drawn by the owner).</T>
 
         <Title y={historyY}>Ownership history</Title>

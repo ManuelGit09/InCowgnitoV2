@@ -26,6 +26,13 @@
         </div>
     </div>
 
+    <?php if($connected && !$user['place_code']): ?>
+    <p class="note warn"><strong>Add your permanent address.</strong> Choose your barangay, so your cows are on the map. <a href="dashboard.php?section=account">Open my account</a></p>
+    <?php endif; ?>
+    <?php $new = $connected ? array_filter(noticesOf((int) $user_id, 10), fn ($n) => !$n['read']) : []; foreach (array_slice($new, 0, 3) as $n): ?>
+    <p class="note"><strong><?php echo h($n['title']); ?>.</strong> <?php echo h($n['text']); ?> <a href="dashboard.php?section=notices">Open notifications</a></p>
+    <?php endforeach; ?>
+
     <!-- Smart Stats Grid -->
     <div class="stats-grid">
         <div class="stat-card">

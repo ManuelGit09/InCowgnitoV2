@@ -1,0 +1,20 @@
+# Only the pages and files that the website and the app need can be opened in a browser.
+# Everything else is refused: keys (.env), .git, databases, AI programs, notes, test pages.
+# A NEW PAGE in the main folder must be added to the list below.
+Options -Indexes
+
+# The online address (Tailscale Funnel). It is printed in the QR codes and used to connect the app.
+SetEnv PUBLIC_URL https://incowgnitov2.tail692dfc.ts.net/incowgnito/
+
+RewriteEngine On
+
+# Hidden files, and the short names that Windows gives to files (GIT~1)
+RewriteRule (^|/)\. - [F]
+RewriteRule ~ - [F]
+
+RewriteRule ^$ - [L]
+RewriteRule ^(about|check_session|contact|dashboard|get-app|home|index|login|logout|register|upload_cow_image|verify|view_certificate)\.php$ - [L,NC]
+RewriteRule ^(ajax|api)/([a-z0-9_]+\.php)?$ - [L,NC]
+RewriteRule ^(app|assets|css|download|images|js|uploads)/ - [L,NC]
+RewriteRule ^(api|app)$ - [L,NC]
+RewriteRule ^ - [F]

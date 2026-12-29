@@ -42,7 +42,7 @@ const RecentCow = ({ id, breed, cow, tone, status, link, to }) => (
 )
 
 export default function FarmerDashboard() {
-  const { me, myCows, online, waiting, lastSync, syncNow, transfers } = useStore()
+  const { me, myCows, online, waiting, lastSync, syncNow, transfers, notices, unread } = useStore()
   const count = (status) => myCows.filter((c) => c.status === status).length
   const total = myCows.length
   const month = today().slice(-8)
@@ -52,8 +52,9 @@ export default function FarmerDashboard() {
   const activity = activityOf(myCows, mine)
   // Things the farmer should know or do
   const news = [
+    ...(me.placeCode ? [] : [{ icon: 'pin', title: 'Add your permanent address', text: 'Choose your barangay, so your cows are on the map', to: '/account/edit', at: Date.now() }]),
     ...mine.filter((t) => t.toId === me.id && t.status === 'Waiting for buyer').map((t) => ({ icon: 'transfer', title: 'Transfer waiting for you', text: `${t.from} wants to transfer ${t.cow}`, to: `/transfers/${t.id}`, at: t.at })),
-    ...activity.filter((a) => a.decision).map((a) => ({ icon: a.icon, title: a.title, text: a.cow, to: a.to, at: a.at })),
+    ...notices.slice(0, 5).map((n) => ({ icon: n.read ? 'message' : 'warning', title: n.title, text: n.text, to: '/notices', at: n.at })),
   ]
   const checked = myCows.filter((c) => c.breed && !c.sync)
   return (
@@ -147,7 +148,7 @@ export default function FarmerDashboard() {
         </DashCard>
 
         <DashCard>
-          <SectionTitle>Notifications</SectionTitle>
+          <SectionTitle aside={<Link to="/notices" className="type-small -my-16 py-16 font-semibold text-maroon">{unread ? `${unread} new` : 'View all'}</Link>}>Notifications</SectionTitle>
           {news[0]
             ? <Link to={news[0].to} className="mt-12 block"><DashItem icon={news[0].icon} title={news[0].title}>{news[0].text} · {when(news[0].at)}</DashItem></Link>
             : <p className="type-small mt-12 text-muted">Nothing new right now.</p>}

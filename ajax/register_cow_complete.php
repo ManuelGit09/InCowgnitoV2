@@ -121,7 +121,7 @@ mysqli_stmt_bind_param($stmt, 'sissssssssss',
 $connected = connectedToApp();
 if ($connected) {
     require_once '../api/lib.php';
-    $me = one('SELECT status, user_type, place FROM users WHERE id = ?', [$user_id]);
+    $me = one('SELECT * FROM users WHERE id = ?', [$user_id]);
     if (!$me || $me['status'] !== 'active') exit(json_encode(['success' => false, 'error' => 'This account cannot register cows']));
     $free = fn ($id) => preg_match('/^COW-\d{4}-\d{4}$/', $id)
         && !one('SELECT 1 AS x FROM cow_registrations WHERE cow_id = ? UNION SELECT 1 FROM reserved_numbers WHERE cow_id = ?', [$id, $id]);
@@ -134,7 +134,7 @@ if ($connected) {
     try {
         $paper = json_decode($ocr_results, true) ?: [];
         refuseSecondTime(array_filter(['front' => $front_image, 'back' => $back_image, 'left' => $left_image, 'right' => $right_image]), (string) ($paper['top_right_btg_number'] ?? ''),
-            isset($owner['self']) ? (int) $user_id : ($owner['id'] ? (int) $owner['id'] : null), (string) ($owner['name'] ?? ''), $me['user_type'] === 'admin');
+            isset($owner['self']) ? (int) $user_id : ($owner['id'] ? (int) $owner['id'] : null), (string) ($owner['name'] ?? ''), $me['user_type'] === 'admin', 0, ['by' => $me, 'email' => $owner['email'] ?? null, 'phone' => $owner['phone'] ?? null]);
     } catch (AppError $e) { exit(json_encode(['success' => false, 'error' => $e->getMessage()])); }
     if (!isset($owner['self'])) $user_id = $owner['id']; // bound by reference; empty for a farmer without an account
     mysqli_begin_transaction($conn); // the cow and its owner are saved together, or not at all
@@ -186,10 +186,11 @@ if ($inserted) {
         // New cows wait for a Market Official (approval is 'pending' by default).
         $g = ucfirst(strtolower($gender ?: ($_SESSION['step1_gender'] ?? '')));
         try {
-            q('UPDATE cow_registrations SET approval = ?, entered_by = ?, gender = ?, document_image = ?, certificate_type = ?, owner_name = ?, owner_place = ?, owner_phone = ? WHERE cow_id = ?', [
+            q('UPDATE cow_registrations SET approval = ?, entered_by = ?, gender = ?, document_image = ?, certificate_type = ?, owner_name = ?, owner_place = ?, owner_place_code = ?, owner_phone = ?, owner_email = ? WHERE cow_id = ?', [
                 'pending', $entered_by, in_array($g, ['Male', 'Female']) ? $g : null, $_SESSION['document_image'] ?? null,
                 ['A' => 'Type A', 'B' => 'Type B'][$_SESSION['step2_doc_type'] ?? ''] ?? null,
-                $user_id ? null : $owner['name'], $owner['place'] ?? (isset($owner['self']) ? $me['place'] : null), ($owner['phone'] ?? '') ?: null, $cow_id]);
+                $user_id ? null : $owner['name'], $owner['place'] ?? (isset($owner['self']) ? $me['place'] : null), $user_id ? null : ($owner['place_code'] ?? null), ($owner['phone'] ?? '') ?: null, ($owner['email'] ?? '') ?: null, $cow_id]);
+            tellRegistered($me, $cow_id);
             mysqli_commit($conn);
         } catch (Throwable $e) {
             mysqli_rollback($conn);

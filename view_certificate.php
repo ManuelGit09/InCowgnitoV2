@@ -125,6 +125,7 @@ function showNotificationJs($message, $type = 'info') {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <?php include __DIR__ . '/includes/icon.php'; ?>
     <title>Complete Cow History - <?php echo htmlspecialchars($cow['cow_id']); ?></title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link rel="stylesheet" href="<?php echo fresh('css/cow-history.css'); ?>">
@@ -132,14 +133,10 @@ function showNotificationJs($message, $type = 'info') {
 </head>
 <body>
     <a class="back-link no-print" href="dashboard.php?section=my_cows" style="display:flex;max-width:1200px;margin:0 auto 10px"><i class="fas fa-arrow-left"></i> My Cows</a>
+    <div class="page-header review-title"><h1>Complete cow history</h1><p><?php echo htmlspecialchars($cow['cow_id']); ?></p></div>
     <div class="history-container" style="box-shadow:var(--card)">
         <!-- Notification Container -->
         <div id="notification-container" class="notification-container"></div>
-        
-        <div class="header">
-            <h1><i class="fas fa-history"></i> Complete Cow History</h1>
-            <div class="cow-id"><?php echo $cow_id; ?></div>
-        </div>
         
         <!-- Cow Information Section -->
         <div class="section">

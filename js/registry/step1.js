@@ -61,10 +61,18 @@ async function saveFullStep1DataForView(view, description) {
     }
 }
 
+window.removePhotos = async function() {
+    if (!confirm('Remove all photos of this cow?')) return;
+    const done = await fetch('upload_cow_image.php', { method: 'POST', body: new URLSearchParams({ clear: 1 }) }).then((r) => r.json()).catch(() => null);
+    if (!done?.success) return showNotification('The photos were not removed. Check the connection.', 'error');
+    sessionStorage.removeItem('step1_descriptions');
+    location.reload();
+};
+
 window.addPhoto = async function() {
     if (!currentView) return showNotification('Please select a view first', 'warning');
     const view = currentView;
-    const file = await askPhoto(view === 'left' || view === 'right' ? `${view === 'left' ? 'Left' : 'Right'} side of the cow` : `${view === 'front' ? 'Front' : 'Back'} of the cow`);
+    const file = await askPhoto(view === 'left' || view === 'right' ? `${view === 'left' ? 'Left' : 'Right'} side of the cow` : `${view === 'front' ? 'Front' : 'Back'} of the cow`, view, cowImages);
     if (!file) return;
     try {
         const canvas = await smallPhoto(file);

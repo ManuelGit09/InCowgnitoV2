@@ -4,6 +4,7 @@
  * The rules themselves are in api/lib.php, so the website and the app always decide the same way.
  */
 require_once __DIR__ . '/../api/lib.php';
+require_once __DIR__ . '/notices.php';
 
 function h($text): string { return htmlspecialchars((string) $text, ENT_QUOTES); }
 
@@ -20,18 +21,27 @@ function rolesPost(array $me): ?string
     $do = $_POST['role_action'] ?? null;
     if (!is_string($do)) return null;
     $in = fn (string $k) => is_string($_POST[$k] ?? null) ? trim($_POST[$k]) : '';
-    $back = ['decide' => 'reviews&id=' . rawurlencode($in('id')), 'remove_duplicate' => 'reviews&id=' . rawurlencode($in('id')), 'set_owner' => 'registry&owner=1'][$do] ?? 'people';
+    $back = ['decide' => 'reviews&id=' . rawurlencode($in('id')), 'remove_duplicate' => 'reviews&id=' . rawurlencode($in('id')), 'owner_contact' => 'reviews&id=' . rawurlencode($in('id')), 'message_told' => 'messages', 'set_owner' => 'registry&owner=1'][$do] ?? 'people';
     try {
         if (!hash_equals($_SESSION['form_key'] ?? random_bytes(8), $in('form_key'))) throw new AppError('This page was open too long. Please try again.');
         switch ($do) {
             case 'decide':
-                decideCow($me, $in('id'), $in('status'), $in('reason'), $in('breed'), $in('gender'), $in('description'), $in('different') === '1');
-                $_SESSION['success'] = h($in('id')) . ['approved' => ' is approved. The owner can now open the certificate.', 'correction' => ' was sent back for correction.', 'rejected' => ' was rejected.'][$in('status')];
+                decideCow($me, $in('id'), $in('status'), $in('reason'), $in('breed'), $in('gender'), $in('description'), $in('different') === '1', $in('same_cow') === '1');
+                $_SESSION['success'] = h($in('id')) . ['approved' => ' is approved. The owner can now open the certificate.', 'correction' => ' was sent back for correction.', 'rejected' => ' was rejected.'][$in('status')]
+                    . ' ' . h(howTold(one(COW . ' WHERE c.cow_id = ?', [$in('id')])));
                 return 'reviews';
             case 'remove_duplicate':
                 removeDuplicate($me, $in('id'), $in('keep'));
                 $_SESSION['success'] = h($in('id')) . ' was removed. ' . h($in('keep')) . ' stays registered.';
                 return 'reviews&tab=double';
+            case 'owner_contact':
+                saveContact($me, $in('id'), $in('owner_email'), $in('owner_phone'));
+                $_SESSION['success'] = 'The contact of the owner is saved.';
+                return $back;
+            case 'message_told':
+                messageTold($me, (int) $in('id'));
+                $_SESSION['success'] = 'Marked as told.';
+                return $back;
             case 'set_owner':
                 mustBe($me, 'admin');
                 $_SESSION['reg_owner'] = ownerFromForm($in);
@@ -68,9 +78,10 @@ function ownerFromForm(callable $in): array
         return ['id' => (int) $u['id'], 'name' => $u['full_name']];
     }
     $name = mb_substr($in('owner_name'), 0, 150);
-    $place = mb_substr($in('owner_place'), 0, 190);
-    if ($name === '' || $place === '') throw new AppError('Write the name and address of the farmer');
-    return ['id' => null, 'name' => $name, 'place' => $place, 'phone' => mb_substr($in('owner_phone'), 0, 40)];
+    if ($name === '') throw new AppError('Write the name of the farmer');
+    $place = addressText($in('place_code'), $in('street')) ?? throw new AppError('Choose the province, municipality and barangay of the farmer');
+    [$email, $phone] = ownerContact($in('owner_email'), $in('owner_phone'));
+    return ['id' => null, 'name' => $name, 'place' => $place, 'place_code' => $in('place_code'), 'email' => $email, 'phone' => $phone];
 }
 
 function waitingCount(): int { return (int) one("SELECT COUNT(*) AS n FROM cow_registrations WHERE approval = 'pending'")['n']; }
@@ -116,6 +127,7 @@ function teamHome(array $me, int $ownCows): void
         <?php if (!aiRunning(5000) || !aiRunning(5001)): ?><p class="note warn"><?= onServerPc() ? 'This is the server PC, but the AI is not running. Open <strong>InCOWgnito</strong> on the desktop. New cows are then checked automatically.' : 'The AI on the server PC is not running. New cows cannot be checked or approved until InCOWgnito is opened there.' ?></p><?php endif; ?>
         <?php if ($doubles): ?><p class="note warn"><?= count($doubles) ?> registrations look like the same cow registered twice. <a href="dashboard.php?section=reviews&amp;tab=double">Compare them</a></p><?php endif; ?>
         <?php if ($newOfficials): ?><p class="note warn"><?= $newOfficials ?> new Market Official account<?= $newOfficials > 1 ? 's are' : ' is' ?> waiting. <a href="dashboard.php?section=people">Check the accounts</a></p><?php endif; ?>
+        <?php if ($texts = todoCount()): ?><p class="note warn"><?= $texts ?> owner<?= $texts > 1 ? 's need' : ' needs' ?> a text or a call about a decision. <a href="dashboard.php?section=messages">Messages to owners</a></p><?php endif; ?>
         <?php if ($transfers): ?><p class="note warn"><?= $transfers ?> transfer<?= $transfers > 1 ? 's are' : ' is' ?> waiting for a Market Official. <a href="app/?web=1#/transfers">Open transfers</a></p><?php endif; ?>
         <div class="stats-grid">
             <?php foreach ([['fa-clock', 'Waiting for approval', $n['waiting']], ['fa-edit', 'Needs correction', $n['correction']], ['fa-check-circle', 'Approved cows', $n['approved']], ['fa-user-check', 'Approved by you', $n['mine']]] as [$icon, $label, $value]): ?>
@@ -175,11 +187,11 @@ function reviewPage(array $me, string $id): void
     formKey();
     $ai = json_decode($c['ai_results'] ?? '', true) ?: [];
     $seen = is_array($ai['checks'] ?? null) ? $ai['checks'] : [];
-    $said = is_array($ai['descriptions'] ?? null) ? $ai['descriptions'] : [];
+    $said = array_combine(VIEWS, array_map(fn ($v) => photoText($ai, $v), VIEWS));
     $problems = is_array($ai['problems'] ?? null) ? $ai['problems'] : [];
     $patches = array_filter(array_map(fn ($x) => count($x['patches']), $ai['coat'] ?? []));
     $doc = $c['document_image'] ? siteUrl() . 'uploads/documents/' . rawurlencode(basename($c['document_image'])) : null;
-    $facts = ['Owner' => ownerOf($c), 'Address' => $c['owner_place'] ?: $c['user_place'], 'Phone' => $c['owner_phone'] ?: $c['user_phone'], 'Submitted by' => $c['entered_name'], 'Submitted on' => day($c['registered_at']),
+    $facts = ['Owner' => ownerOf($c), 'Address' => ownerPlace($c), 'Phone' => $c['owner_phone'] ?: $c['user_phone'], 'Email' => $c['owner_email'] ?: $c['user_email'], 'Submitted by' => $c['entered_name'], 'Submitted on' => day($c['registered_at']),
         'Breed' => $c['cow_breed'] ?: 'To be checked', 'Gender' => $gender ?: 'To be checked', 'Purpose' => purposeOf($c)];
     $paperFacts = ['Certificate number' => certificateNo($c), 'Name on the certificate' => $read('buyer_name') ?: $read('owner_name'), 'Address on the certificate' => $read('buyer_address') ?: $read('owner_address'),
         'Seller' => $read('seller_name'), 'Sex on the certificate' => $read('animal_sex'), 'Age on the certificate' => $read('animal_age')];
@@ -233,7 +245,7 @@ function reviewPage(array $me, string $id): void
                     if ($x && !$x['isCow']) echo ' <span class="chip no">No cow found</span>';
                     elseif ($x && $x['breed']) echo ' <span class="chip ok">' . h($x['breed']) . '</span>';
                     if ($x && $x['isCow'] && in_array($x['view'], VIEWS, true) && $x['view'] !== $v) echo ' <span class="chip warn">Looks like the ' . h($x['view']) . '</span>';
-                    if (!empty($said[$v])) echo '<p>' . h(preg_replace('/^[A-Z]+:\s*/', '', $said[$v])) . '</p>';
+                    if (!empty($said[$v])) echo '<p>' . h($said[$v]) . '</p>';
                     echo '</div>';
                 }
                 if ($patches) echo '<div class="ai-row"><strong>Coat patches</strong><p>' . h(implode(', ', array_map(fn ($side, $n) => "$n on the " . strtolower($side) . ' side', array_keys($patches), $patches))) . '. They are drawn on the certificate.</p></div>';
@@ -281,6 +293,7 @@ function reviewPage(array $me, string $id): void
                 <div class="section-header"><h2>Registration</h2></div>
                 <?php $list($facts); ?>
             </section>
+            <?php contactForm($c); ?>
             <section class="quick-actions-section">
                 <div class="section-header"><h2>Decision</h2></div>
                 <?php if ($c['approval'] !== 'pending'):
@@ -296,7 +309,10 @@ function reviewPage(array $me, string $id): void
                     if ($sex && $ag && $sex !== $ag): ?><p class="note warn">The certificate says <?= $sex ?>, but the AI sees <?= h($ag) ?>. Is this the certificate of this cow?</p><?php endif; ?>
                     <?php $left = partsLeft($c); if ($left): ?><p class="note warn">The check is not finished. You can approve when it is done.</p><?php endif; ?>
                     <?php if (array_filter($doubles, fn ($d) => $d['approval'] === 'approved')): ?><label class="checkbox-label agree"><input type="checkbox" name="different" value="1"> <span>I compared the photos and papers. These are different cows.</span></label><?php endif; ?>
-                    <div class="form-group"><label for="description">Description on the certificate</label><textarea id="description" name="description" rows="2" maxlength="160" placeholder="The AI writes this. Correct it if it is wrong."><?= h(descriptionOf($c)) ?></textarea></div>
+                    <?php if ($mixed = mixedPhotos($c)): ?><p class="note warn"><strong>Are these photos of one cow?</strong> <?= h($mixed) ?></p>
+                    <label class="checkbox-label agree"><input type="checkbox" name="same_cow" value="1"> <span>I compared the four photos. They show the same cow.</span></label>
+                    <?php else: ?><p class="note">Make sure all four photos show the same cow.</p><?php endif; ?>
+                    <div class="form-group"><label for="description">Description on the certificate</label><textarea id="description" name="description" rows="4" maxlength="<?= TEXT_MOST ?>" placeholder="The AI writes this. Correct it if it is wrong."><?= h(descriptionOf($c)) ?></textarea></div>
                     <button class="btn btn-primary btn-block" name="status" value="approved" <?= $left ? 'disabled' : '' ?>><i class="fas fa-check"></i> Approve</button>
                     <div class="form-group reason"><label for="reason">Reason, if you do not approve</label><textarea id="reason" name="reason" rows="3" maxlength="250" placeholder="Example: The certificate photo is blurry"></textarea></div>
                     <div class="two-buttons">
@@ -307,7 +323,18 @@ function reviewPage(array $me, string $id): void
                 <?php endif; ?>
             </section>
         </div>
-    </div><?php
+    </div>
+    <?php if (!$c['user_id'] && $c['approval'] !== 'rejected'): ?>
+    <section class="quick-actions-section">
+        <div class="section-header"><h2>PIN of the owner</h2><a class="text-link" href="app/?web=1#/receipt/<?= rawurlencode($c['cow_id']) ?>"><?= $c['pin_hash'] ? 'Receipt and PIN' : 'Make a PIN' ?></a></div>
+        <p class="note"><?= $c['pin_hash'] ? 'The owner has an unused PIN.' : 'The owner has no unused PIN.' ?> This owner has no account. The PIN prints the certificate one time after the cow is approved.</p>
+    </section>
+    <?php endif; ?>
+    <?php $past = historyFor($me, ['search' => $c['cow_id']], 20); ?>
+    <section class="quick-actions-section">
+        <div class="section-header"><h2>Decisions on this cow</h2><a class="text-link" href="dashboard.php?section=history&amp;search=<?= rawurlencode($c['cow_id']) ?>">Open in Action history</a></div>
+        <?php historyLines($past['lines'], true); if (!$past['lines']) emptyNote('No decision yet.'); ?>
+    </section><?php
 }
 
 function choose(string $name, string $label, array $options, string $now = ''): void
@@ -327,8 +354,8 @@ function ownerPage(array $me): void
         <label class="pick"><input type="radio" name="who" value="new" checked> Farmer without an account</label>
         <div class="pick-body">
             <div class="form-group"><label for="owner_name">Full name</label><input id="owner_name" name="owner_name" maxlength="150"></div>
-            <div class="form-group"><label for="owner_place">Address</label><input id="owner_place" name="owner_place" maxlength="190" placeholder="Barangay and municipality"></div>
-            <div class="form-group"><label for="owner_phone">Phone number (optional)</label><input id="owner_phone" name="owner_phone" type="tel" maxlength="40"></div>
+            <?php addressFields('', '', false); ?>
+            <?php contactFields(); ?>
         </div>
         <label class="pick"><input type="radio" name="who" value="account"> Farmer with an account</label>
         <div class="pick-body">
@@ -403,6 +430,8 @@ function simpleRegister(array $me): void
                 <button type="button" class="slot <?= $src ? 'done' : '' ?>" data-view="<?= $v ?>" data-title="<?= $label ?> of the cow"><img alt="" <?= $src ? 'src="' . h($src) . '"' : 'hidden' ?>><span><i class="fas fa-camera"></i> <?= $label ?></span></button>
                 <?php endforeach; ?>
             </div>
+            <p class="photo-choice-note">All four photos must be of the cow you are registering.</p>
+            <button type="button" class="btn btn-secondary" id="removePhotos" hidden><i class="fas fa-trash"></i> Remove all photos</button>
         </section>
         <section class="quick-actions-section">
             <div class="section-header"><h2>2. Ownership certificate</h2></div>
@@ -421,8 +450,18 @@ function simpleRegister(array $me): void
     (() => {
         const form = document.getElementById('simpleForm'), send = document.getElementById('simpleSend');
         let busy = 0;
+        const slots = [...form.querySelectorAll('.photo-slots .slot')], remove = document.getElementById('removePhotos');
+        const others = () => Object.fromEntries(slots.filter((s) => s.matches('.done')).map((s) => [s.dataset.view, s.querySelector('img').src]));
+        const showRemove = () => { remove.hidden = !slots.some((s) => s.matches('.done')); };
+        remove.onclick = async () => {
+            if (busy) return;
+            const done = await fetch('upload_cow_image.php', { method: 'POST', body: new URLSearchParams({ clear: 1 }) }).then((r) => r.json()).catch(() => null);
+            if (!done?.success) return showNotification('The photos were not removed. Check the connection.', 'error');
+            slots.forEach((s) => { s.classList.remove('done'); const i = s.querySelector('img'); i.hidden = true; i.removeAttribute('src'); }); showRemove();
+        };
+        showRemove();
         form.querySelectorAll('.slot').forEach((slot) => slot.addEventListener('click', async () => {
-            const view = slot.dataset.view, file = await askPhoto(slot.dataset.title);
+            const view = slot.dataset.view, file = await askPhoto(slot.dataset.title, view === 'paper' ? '' : view, others());
             if (!file) return;
             busy++; send.disabled = true; slot.classList.add('busy');
             try {
@@ -431,7 +470,7 @@ function simpleRegister(array $me): void
                 else { body.append('image', await photoFile(c, view + '.jpg')); body.append('view', view); }
                 const a = await fetch(view === 'paper' ? 'ajax/save_certificate.php' : 'upload_cow_image.php', { method: 'POST', body }).then((r) => r.json());
                 if (!a.success) throw new Error(a.error);
-                const img = slot.querySelector('img'); img.src = c.toDataURL('image/jpeg', .7); img.hidden = false; slot.classList.add('done');
+                const img = slot.querySelector('img'); img.src = c.toDataURL('image/jpeg', .7); img.hidden = false; slot.classList.add('done'); showRemove();
             } catch (e) { showNotification('This photo was not saved. ' + (e instanceof TypeError || e.name === 'InvalidStateError' ? 'Use a JPG or PNG photo and check the connection.' : e.message), 'error'); }
             busy--; slot.classList.remove('busy'); send.disabled = busy > 0;
         }));

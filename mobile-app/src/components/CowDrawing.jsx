@@ -19,6 +19,7 @@ export function bodyPart(points, side) {
   const middle = (i) => points.reduce((sum, p) => sum + p[i], 0) / points.length
   const x = (side === 'Right' ? middle(0) : 800 - middle(0)) / 800
   const y = middle(1) / 573
+  if (y > 0.62 && y < 0.7 && x > 0.22 && x < 0.52) return 'belly'
   if (y > 0.62) return x < 0.3 ? 'hind leg' : 'front leg'
   if (x > 0.72) return 'head'
   if (x > 0.68) return 'neck'
@@ -27,11 +28,12 @@ export function bodyPart(points, side) {
   return y < 0.22 ? 'back' : y > 0.5 ? 'belly' : 'side of the body'
 }
 
-/** Lines under the drawing: the owner's marks first, then the coat patches */
+/** Lines under the drawing: the owner's marks, the marks found in the photos, then the coat patches */
 export function markLines(side, marks = [], coat) {
   const own = marks.filter((m) => m.side === side).map((m) => `${m.tool}, ${bodyPart(pointsOf(m), side)} (drawn by owner)`)
   const patches = (coat?.[side].patches ?? []).map((p) => `${p.name} patch, ${p.area} (${p.percent}% of the side)`)
-  return [...new Set(own), ...patches]
+  const found = (coat?.[side].marks ?? []).map((m) => `${m.name}, ${m.area} (found in the photo)`)
+  return [...new Set([...own, ...found]), ...patches]
 }
 
 function Mark({ mark }) {
@@ -61,6 +63,7 @@ export default function CowDrawing({ side, coat, marks = [], ...props }) {
         <path d={outline} fill="none" stroke="#f3efe6" strokeOpacity=".8" strokeWidth="5" strokeLinejoin="round" />
         <path d={outline} fill="#211f2e" fillRule="evenodd" stroke="#211f2e" strokeWidth="1.6" strokeLinejoin="round" />
       </g>
+      {look?.marks?.map((m) => <path key={m.id} d={m.d} fill={m.color} fillRule="evenodd" stroke={m.name === 'Brand' ? m.color : '#5a5055'} strokeWidth="1.5" strokeLinejoin="round" />)}
       {marks.filter((m) => m.side === side).map((m, i) => <Mark key={i} mark={m} />)}
     </svg>
   )

@@ -26,7 +26,7 @@ $sub_step = isset($_GET['step']) ? $_GET['step'] : '1';
 $view_cow_id = isset($_GET['cow_id']) ? (int) $_GET['cow_id'] : null;
 
 // Pages that only some roles may open
-if (in_array($section, ['reviews', 'people'], true) && !$is_team) {
+if ((in_array($section, ['reviews', 'people', 'messages'], true) && !$is_team) || (in_array($section, ['notices', 'history'], true) && !$connected)) {
     $_SESSION['error'] = 'Your account cannot open that page.';
     header('Location: dashboard.php?section=overview');
     exit();
@@ -61,6 +61,7 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
             if($extension && move_uploaded_file($file['tmp_name'], $destination)) {
                 $sql = "UPDATE users SET profile_picture='$filename' WHERE id='$user_id'";
                 mysqli_query($conn, $sql);
+                if ($connected) logAction($me_row, 'account', 'Changed their profile', null, '', ['Photo' => ['', 'New photo']]);
                 $_SESSION['success'] = "Profile picture updated successfully!";
             } else {
                 $_SESSION['error'] = "Failed to upload file!";
@@ -74,13 +75,30 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
     
     // Handle account update
     if(isset($_POST['update_account'])) {
-        $full_name = mysqli_real_escape_string($conn, $_POST['full_name']);
-        $email = mysqli_real_escape_string($conn, $_POST['email']);
+        // Decisions are sent to this email, so it must be a complete address that nobody else uses.
+        $new = ['Name' => mb_substr(trim((string) $_POST['full_name']), 0, 100), 'Email' => mb_strtolower(trim((string) $_POST['email']))];
+        $email = mysqli_real_escape_string($conn, $new['Email']);
+        $full_name = mysqli_real_escape_string($conn, $new['Name']);
+        $used = mysqli_num_rows(mysqli_query($conn, "SELECT id FROM users WHERE email = '$email' AND id <> " . (int) $me_row['id'])) > 0;
+        if ($new['Name'] === '' || $used || !filter_var($new['Email'], FILTER_VALIDATE_EMAIL)) {
+            $_SESSION['error'] = $used ? 'Another account uses this email' : 'Write your full name and a complete email address';
+            header("Location: dashboard.php?section=account");
+            exit();
+        }
+        [$code, $street] = [trim((string) ($_POST['place_code'] ?? '')), mb_substr(trim((string) ($_POST['street'] ?? '')), 0, 90)];
+        $place = $connected ? addressText($code, $street) : null;
+        if ($connected && $place === null) {
+            $_SESSION['error'] = 'Choose the province, municipality and barangay of your permanent address';
+            header("Location: dashboard.php?section=account");
+            exit();
+        }
         $user_id = $_SESSION['user_id'];
         
         $sql = "UPDATE users SET full_name='$full_name', email='$email' WHERE id='$user_id'";
         if(mysqli_query($conn, $sql)) {
-            $_SESSION['full_name'] = $full_name;
+            $_SESSION['full_name'] = $new['Name'];
+            if ($connected) q('UPDATE users SET place = ?, place_code = ?, street = ? WHERE id = ?', [$place, $code, $street ?: null, $me_row['id']]);
+            if ($connected) logAction($me_row, 'account', 'Changed their profile', null, '', ['Address' => [$me_row['place'], $place], 'Name' => [$me_row['full_name'], $new['Name']], 'Email' => [$me_row['email'], $new['Email']]]);
             $_SESSION['success'] = "Account updated successfully!";
         } else {
             $_SESSION['error'] = "Failed to update account!";
@@ -105,6 +123,7 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
                 $hashed_password = password_hash($new_password, PASSWORD_DEFAULT);
                 $update_sql = "UPDATE users SET password='$hashed_password' WHERE id='$user_id'";
                 if(mysqli_query($conn, $update_sql)) {
+                    if ($connected) logAction($me_row, 'account', 'Changed their password');
                     $_SESSION['success'] = "Password changed successfully!";
                 } else {
                     $_SESSION['error'] = "Failed to change password!";
@@ -189,7 +208,7 @@ $type_name = ['user' => 'Farmer / Livestock Owner', 'admin' => 'Market Official'
 // These pages are shared with the app. "?web=1" opens them with the same log-in.
 $app_pages = !$connected ? [] : [
     'user' => [['/market', 'fa-store', 'Marketplace'], ['/chats', 'fa-comments', 'Messages'], ['/transfers', 'fa-exchange-alt', 'Transfers'], ['/claim', 'fa-receipt', 'Add a cow by receipt'], ['/verify/reference', 'fa-shield-alt', 'Verify ownership']],
-    'admin' => [['/transfers', 'fa-exchange-alt', 'Transfers'], ['/registry', 'fa-search', 'All cattle'], ['/registry/map', 'fa-map-marker-alt', 'Cows by place'], ['/owners', 'fa-users', 'Owners'], ['/reports', 'fa-flag', 'Reports and messages'], ['/verify/reference', 'fa-shield-alt', 'Verify ownership']],
+    'admin' => [['/transfers', 'fa-exchange-alt', 'Transfers'], ['/registry', 'fa-search', 'All cattle'], ['/registry/map', 'fa-map-marker-alt', 'Cattle map'], ['/owners', 'fa-users', 'Owners'], ['/reports', 'fa-flag', 'Reports and messages'], ['/verify/reference', 'fa-shield-alt', 'Verify ownership']],
 ][$user['user_type']] ?? [];
 /** Approval shown the same way as in the app */
 function approvalChip(array $cow): string
@@ -246,8 +265,13 @@ $menu = ['overview' => ['fa-home', 'Overview', 'Home', null]];
 if ($is_team) $menu['reviews'] = ['fa-clipboard-check', 'Cows to approve', 'Approve', $waiting];
 $menu['registry'] = $is_team ? ['fa-plus-circle', 'Register for a farmer', 'Register', null] : ['fa-plus-circle', $connected ? 'Pre-register a cow' : 'Cow Registry', 'Register', null];
 if (!$is_team || $total_cows > 0) $menu['my_cows'] = ['fa-cow', 'My Cows', 'My Cows', $total_cows];
+if ($connected) $menu['notices'] = ['fa-bell', 'Notifications', 'News', unreadCount((int) $user_id) ?: null];
+if ($is_team) $menu['messages'] = ['fa-envelope', 'Messages to owners', 'Texts', todoCount() ?: null];
+if ($connected) $menu['history'] = ['fa-history', 'Action history', 'History', null];
 if ($is_team) $menu['people'] = ['fa-user-shield', 'Accounts', 'Accounts', null];
 $menu['account'] = ['fa-user-cog', $is_team ? 'My account' : 'Account', $is_team ? 'Me' : 'Account', null];
+
+$open_line = $section === 'registry' && $view_cow_id ? 'my_cows' : $section; // a cow record belongs to My Cows
 
 // If viewing a specific cow, get its data
 $view_cow = null;
@@ -314,6 +338,7 @@ if(isset($_GET['step']) && $_GET['step'] == '1' && !isset($_SESSION['step1_compl
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <?php include __DIR__ . '/includes/icon.php'; ?>
     <title>InCOWgnito · Cattle Registry <?php echo $view_cow_id ? '- Certificate View' : 'Dashboard'; ?></title>
     
     <!-- Font Awesome 6 -->
@@ -352,7 +377,7 @@ if(isset($_GET['step']) && $_GET['step'] == '1' && !isset($_SESSION['step1_compl
                 <nav class="dashboard-nav">
                     <ul>
                         <?php foreach($menu as $to => [$icon, $label, $_, $count]): ?>
-                        <li><a href="dashboard.php?section=<?php echo $to; ?>" class="<?php echo $section === $to ? 'active' : ''; ?>"><i class="fas <?php echo $icon; ?>"></i> <?php echo $label; ?><?php if($count !== null): ?> <span class="badge"><?php echo $count; ?></span><?php endif; ?></a></li>
+                        <li><a href="dashboard.php?section=<?php echo $to; ?>" class="<?php echo $open_line === $to ? 'active' : ''; ?>"><i class="fas <?php echo $icon; ?>"></i> <?php echo $label; ?><?php if($count !== null): ?> <span class="badge"><?php echo $count; ?></span><?php endif; ?></a></li>
                         <?php endforeach; ?>
                         <?php if($app_pages): ?>
                         <li class="nav-label"><?php echo $user['user_type'] === 'user' ? 'Buy, sell and check' : 'Office work'; ?></li>
@@ -366,8 +391,8 @@ if(isset($_GET['step']) && $_GET['step'] == '1' && !isset($_SESSION['step1_compl
             
             <!-- Bottom menu on phones, like the app -->
             <nav class="bottom-nav" aria-label="Main">
-                <?php foreach($is_team ? array_diff_key($menu, ['my_cows' => 1]) : $menu as $to => [$icon, $_, $label]): // officials open their own cows from Home ?>
-                <a href="dashboard.php?section=<?php echo $to; ?>" class="<?php echo $section === $to ? 'active' : ''; ?>"><i class="fas <?php echo $icon; ?>"></i><?php echo $label; ?></a>
+                <?php foreach(array_diff_key($menu, ['history' => 1, 'messages' => 1] + ($is_team ? ['my_cows' => 1] : [])) as $to => [$icon, $_, $label]): // officials open their own cows from Home ?>
+                <a href="dashboard.php?section=<?php echo $to; ?>" class="<?php echo $open_line === $to ? 'active' : ''; ?>"><i class="fas <?php echo $icon; ?>"></i><?php echo $label; ?><?php if($to === 'notices' && $menu['notices'][3]): ?><span class="dot"><?php echo $menu['notices'][3]; ?></span><?php endif; ?></a>
                 <?php endforeach; ?>
                 <?php if($connected): ?><a href="app/?web=1#/"><i class="fas fa-mobile-alt"></i>App</a><?php endif; ?>
             </nav>
@@ -392,14 +417,18 @@ if(isset($_GET['step']) && $_GET['step'] == '1' && !isset($_SESSION['step1_compl
                     <?php endif; ?>
                     
                     <?php if($is_team): ?><p id="readyCows" class="note" role="status" hidden></p><?php endif; ?>
-                    <?php if($section != 'overview'):
-                        [$back_to, $back_name] = $section == 'registry' && $view_cow_id ? ['my_cows', 'My Cows'] : ($section == 'reviews' && isset($_GET['id']) ? ['reviews', 'Cows to approve'] : ['overview', 'Home']); ?>
+                    <?php // Only inner pages have a back link. The menu opens all other pages.
+                    [$back_to, $back_name] = $section == 'registry' && $view_cow_id ? ['my_cows', 'My Cows'] : ($section == 'reviews' && isset($_GET['id']) ? ['reviews', 'Cows to approve'] : ['', '']);
+                    if($back_to): ?>
                     <a class="back-link no-print" href="dashboard.php?section=<?php echo $back_to; ?>"><i class="fas fa-arrow-left"></i> <?php echo $back_name; ?></a>
                     <?php endif; ?>
                     
                     <?php if($is_team && $section == 'overview'): teamHome($me_row, (int) $total_cows); ?>
                     <?php elseif($section == 'reviews'): is_string($_GET['id'] ?? null) ? reviewPage($me_row, $_GET['id']) : reviewsPage($me_row); ?>
                     <?php elseif($section == 'people'): peoplePage($me_row); ?>
+                    <?php elseif($section == 'notices'): noticesPage($me_row); ?>
+                    <?php elseif($section == 'history'): historyPage($me_row); ?>
+                    <?php elseif($section == 'messages'): messagesPage(); ?>
                     <?php elseif($is_team && $section == 'registry' && !$view_cow && (isset($_GET['owner']) || empty($_SESSION['reg_owner']))): ownerPage($me_row); ?>
                     <?php elseif($section == 'overview'): require 'includes/dashboard/overview.php'; ?>
                     <?php elseif($section == 'registry' && $view_cow_id && $view_cow): require 'includes/dashboard/cow.php'; ?>

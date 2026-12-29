@@ -10,6 +10,7 @@ header('Access-Control-Allow-Origin: *'); // safe: cookies are never accepted fr
 header('Access-Control-Allow-Headers: Content-Type, X-App-Token');
 header('Cache-Control: no-store');
 if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') exit;
+const APP_API = true; // for the history: done with the app
 require __DIR__ . '/lib.php';
 
 function send(array $data, int $code = 200): void
@@ -90,17 +91,22 @@ $open = [
         $name = text('name', 100, true);
         if (!filter_var($email, FILTER_VALIDATE_EMAIL)) throw new AppError('Enter a valid email address');
         checkPassword($password);
+        $place = addressText(text('place_code', 10), text('street', 90)) ?? throw new AppError('Choose the province, municipality and barangay of your permanent address. If you do not see them, update the app.');
         if (one('SELECT 1 AS x FROM users WHERE email = ?', [$email])) throw new AppError('This email already has an account');
-        q('INSERT INTO users (full_name, email, password, user_type, status) VALUES (?, ?, ?, ?, ?)', [$name, $email, password_hash($password, PASSWORD_DEFAULT), $official ? 'admin' : 'user', $official ? 'pending' : 'active']);
+        q('INSERT INTO users (place, place_code, street, full_name, email, password, user_type, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', [$place, text('place_code', 10), text('street', 90) ?: null, $name, $email, password_hash($password, PASSWORD_DEFAULT), $official ? 'admin' : 'user', $official ? 'pending' : 'active']);
+        tellNewAccount(lastId());
         return ['official' => $official];
     },
+    // The owner has no account, only the reference number and the PIN
+    'certificate_once' => fn () => certificateWithPin(strtoupper(text('id')), text('pin', 6)),
     'reset_request' => function () {
-        $who = 'reset:' . ($_SERVER['REMOTE_ADDR'] ?? '');
+        $who = 'reset:' . visitor();
         if (tooManyTries($who)) throw new AppError('Too many requests. Wait 15 minutes.');
         countTry($who);
         $u = one('SELECT id, full_name FROM users WHERE email = ?', [mb_strtolower(text('email', 190, true))]);
         if ($u && !one("SELECT 1 AS x FROM reports WHERE about_id = ? AND title = 'Password reset request' AND done = 0", [$u['id']])) {
             q("INSERT INTO reports (kind, title, detail, about_id) VALUES ('Message', 'Password reset request', ?, ?)", ["{$u['full_name']} asked for a new password. Check their ID first.", $u['id']]);
+            foreach (allOfficials() as $o) if ($o !== (int) $u['id']) tellUser($o, 'Password reset request', "{$u['full_name']} asked for a new password. Check their ID first.", '/reports', null, false);
         }
         return []; // the same answer whether or not the account exists
     },
@@ -108,7 +114,12 @@ $open = [
 
 $actions = [
     'state' => fn () => [],
-    'ready' => fn () => readyCows($me), // asked by the Android app while it is closed
+    // Asked by the Android app while it is closed
+    'ready' => fn () => ($me['user_type'] === 'admin' ? readyCows($me) : ['ready' => [], 'checking' => 0]) + ['notices' => array_values(array_filter(noticesOf((int) $me['id'], 5), fn ($n) => !$n['read'])), 'apk' => appVersion()],
+    'notices_read' => function () { readNotices((int) $GLOBALS['me']['id'], (int) text('until')); return []; },
+    'history' => fn () => ['history' => historyFor($GLOBALS['me'], array_map(fn ($v) => is_scalar($v) ? (string) $v : '', $GLOBALS['in']))],
+    'message_told' => function () { messageTold($GLOBALS['me'], (int) text('id')); return []; },
+    'owner_contact' => function () { saveContact($GLOBALS['me'], text('id'), text('email'), text('phone', 40)); return []; },
     'logout' => function () { q('DELETE FROM app_tokens WHERE token_hash = ?', [$GLOBALS['tokenHash']]); return ['bye' => true]; },
 
     // ---- Registering ----
@@ -134,9 +145,14 @@ $actions = [
         $owner = $me['user_type'] === 'user' ? null : text('owner', 150, true);
         // A farmer chosen from the list has an account; anyone else is saved by name.
         $ownerId = $me['user_type'] === 'user' ? $me['id'] : (one("SELECT id FROM users WHERE id = ? AND user_type = 'user'", [text('ownerId')])['id'] ?? null);
+        [$email, $phone] = [null, text('phone', 40) ?: null];
+        // The decision must reach an owner without an account. An app from before this rule sends no email field:
+        // its registration is kept, and the contact is asked before the decision.
+        if (!$old && !$ownerId && isset($in['email'])) [$email, $phone] = ownerContact(text('email'), text('phone', 40));
         $sent = [];
         foreach (VIEWS as $v) $sent[$v] = !empty($photos[$v]) ? (string) $photos[$v] : basename($old["{$v}_image"]);
-        refuseSecondTime($sent, text('cert', 100), $old ? ((int) $old['user_id'] ?: null) : ($ownerId ? (int) $ownerId : null), (string) ($old ? $old['owner_name'] : $owner), $me['user_type'] === 'admin', (int) ($old['id'] ?? 0));
+        refuseSecondTime($sent, text('cert', 100), $old ? ((int) $old['user_id'] ?: null) : ($ownerId ? (int) $ownerId : null), (string) ($old ? $old['owner_name'] : $owner), $me['user_type'] === 'admin', (int) ($old['id'] ?? 0),
+            ['by' => $me, 'email' => $old ? $old['owner_email'] : $email, 'phone' => $old ? $old['owner_phone'] : $phone]);
         $files = [];
         foreach (VIEWS as $v) $files[$v] = !empty($photos[$v]) ? savePhoto((string) $photos[$v], 'cows') : $old["{$v}_image"];
         $doc = !empty($in['document']) ? savePhoto((string) $in['document'], 'documents', true) : ($old['document_image'] ?? null);
@@ -150,10 +166,13 @@ $actions = [
             'approval' => 'pending', 'decision_reason' => null, 'decided_by' => null, 'decided_at' => null,
         ];
         if (!empty($in['document'])) $fields['ocr_results'] = null; // a new paper must be read again
-        if (!$old) $fields += ['owner_name' => $ownerId ? null : $owner, 'owner_place' => text('place') ?: ($me['user_type'] === 'user' ? $me['place'] : null), 'owner_phone' => text('phone', 40) ?: null];
-        return together(function () use ($fields, $old, $tokenHash) {
+        if (!$old) $fields += ['owner_name' => $ownerId ? null : $owner, 'owner_place' => text('place', 255) ?: ($me['user_type'] === 'user' ? $me['place'] : null),
+            'owner_place_code' => !$ownerId && placeOf(text('placeCode', 10)) ? text('placeCode', 10) : null, 'owner_phone' => $phone, 'owner_email' => $email];
+        return together(function () use ($fields, $old, $tokenHash, $me) {
             if ($old) {
                 q('UPDATE cow_registrations SET ' . implode(', ', array_map(fn ($k) => "$k = ?", array_keys($fields))) . ' WHERE id = ?', [...array_values($fields), $old['id']]);
+                logAction($me, 'cow', 'Corrected a cow and sent it again', $old['cow_id'], ownerOf($old), ['Status' => ['Needs correction', 'Pending review'], 'Certificate number' => [$old['certificate_no'], $fields['certificate_no']], 'Breed' => [$old['cow_breed'], $fields['cow_breed']]]);
+                foreach ($old['decided_by'] ? inCharge($old) : [] as $o) tellUser($o, "{$old['cow_id']} was corrected", 'It was sent again. Look at it when the check is finished.', "/reviews/{$old['cow_id']}", $old['cow_id'], false);
                 return ['id' => $old['cow_id']];
             }
             $want = text('id', 50);
@@ -164,6 +183,7 @@ $actions = [
             if (preg_match('/^\d{6}$/', $pin)) $fields['pin_hash'] = password_hash($pin, PASSWORD_DEFAULT);
             q('INSERT INTO cow_registrations (' . implode(', ', array_keys($fields)) . ') VALUES (' . implode(', ', array_fill(0, count($fields), '?')) . ')', array_values($fields));
             q('DELETE FROM reserved_numbers WHERE cow_id = ?', [$want]);
+            tellRegistered($me, $fields['cow_id']);
             return ['id' => $fields['cow_id']];
         });
     },
@@ -172,16 +192,17 @@ $actions = [
         $c = cow(text('id'));
         $pin = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
         q('UPDATE cow_registrations SET pin_hash = ?, pin_tries = 0, pin_locked_until = NULL WHERE id = ?', [password_hash($pin, PASSWORD_DEFAULT), $c['id']]);
+        logAction($me, 'cow', 'Made a new PIN', $c['cow_id'], ownerOf($c));
+        if ((int) $c['user_id'] !== (int) $me['id']) tellOwner($c, "New PIN for {$c['cow_id']}", 'A Market Official made a new PIN. The old PIN no longer works. If you did not ask for it, go to the municipal office.', false);
         return ['pin' => $pin];
     },
 
     // ---- Looking up ----
     'verify' => fn () => ['cow' => verifyCow(strtoupper(text('id')), $GLOBALS['me'])],
-    'pin_open' => fn () => ['details' => openWithPin(text('id'), text('pin', 6))],
 
     // ---- Approving ----
     'decide' => function () {
-        decideCow($GLOBALS['me'], text('id'), text('status'), text('reason', 250), text('breed'), text('gender'), isset($GLOBALS['in']['description']) ? text('description', 160) : null, !empty($GLOBALS['in']['different']));
+        decideCow($GLOBALS['me'], text('id'), text('status'), text('reason', 250), text('breed'), text('gender'), isset($GLOBALS['in']['description']) ? text('description', 160) : null, !empty($GLOBALS['in']['different']), !empty($GLOBALS['in']['same_cow']));
         return [];
     },
 
@@ -192,6 +213,7 @@ $actions = [
         if (!$on && openTransfer($c)) throw new AppError('Cancel the transfer first');
         q('UPDATE cow_registrations SET record_status = ?, deleted_at = IF(?, NULL, NOW()) WHERE id = ?', [$on ? 'active' : 'inactive', $on ? 1 : 0, $c['id']]);
         if (!$on) q('UPDATE listings SET active = 0 WHERE cow_registration_id = ?', [$c['id']]);
+        logAction($GLOBALS['me'], 'cow', 'Changed a cow to ' . ($on ? 'active' : 'inactive'), $c['cow_id'], ownerOf($c), ['Record' => [ucfirst($c['record_status']), $on ? 'Active' : 'Inactive']]);
         return [];
     },
     'marks' => function () {
@@ -208,6 +230,8 @@ $actions = [
         q('UPDATE cow_registrations SET marks = ? WHERE id = ?', [json_encode($marks), $c['id']]);
         // Patches the AI marked by mistake, for example a shadow, can be taken off the certificate.
         if (is_array($in['wrongPatches'] ?? null)) removePatches((int) $c['id'], $in['wrongPatches']);
+        $count = fn (array $all) => implode(', ', array_map(fn ($tool, $n) => "$n $tool", array_keys($n = array_count_values(array_column($all, 'tool'))), $n)) ?: 'None';
+        logAction($me, 'cow', 'Changed the marks of a cow', $c['cow_id'], ownerOf($c), ['Marks' => [$count(json_decode($c['marks'] ?? '', true) ?: []), $count($marks)], 'Coat patches taken off' => ['', implode(', ', array_filter((array) ($in['wrongPatches'] ?? []), 'is_string'))]]);
         return [];
     },
     'health_add' => function () {
@@ -220,6 +244,7 @@ $actions = [
         $date = DateTime::createFromFormat('!Y-m-d', text('date'));
         if (!$date || $date > new DateTime()) throw new AppError('Choose a date that is not in the future');
         q('INSERT INTO health_records (cow_registration_id, type, detail, record_date, added_by) VALUES (?, ?, ?, ?, ?)', [$c['id'], $type, $type === 'Weight' ? (float) $detail : $detail, $date->format('Y-m-d'), $me['id']]);
+        logAction($me, 'cow', 'Added a health record', $c['cow_id'], ownerOf($c), [$type => ['', $detail . ($type === 'Weight' ? ' kg' : '')]]);
         return [];
     },
 
@@ -236,7 +261,10 @@ $actions = [
             if ($c['record_status'] !== 'active') throw new AppError('Only active cows can be transferred');
             if (openTransfer($c)) throw new AppError('This cow already has a transfer');
             q('INSERT INTO transfers (cow_registration_id, seller_id, buyer_id, price) VALUES (?, ?, ?, ?)', [$c['id'], $me['id'], $buyer['id'], max(0, (float) text('price'))]);
-            return ['transfer' => sprintf('TRF-%s-%03d', date('Y'), lastId())];
+            $no = sprintf('TRF-%s-%03d', date('Y'), lastId());
+            logAction($me, 'transfer', 'Started a transfer', $c['cow_id'], "$no, to {$buyer['full_name']}");
+            tellUser((int) $buyer['id'], "{$me['full_name']} wants to transfer a cow to you", "Look at {$c['cow_id']}, then accept or decline. A Market Official approves it after you accept.", "/transfers/$no", $c['cow_id']);
+            return ['transfer' => $no];
         });
     },
     'transfer_answer' => function () {
@@ -258,6 +286,7 @@ $actions = [
             $new = ['accept' => 'official', 'decline' => 'rejected', 'cancel' => 'cancelled', 'approve' => 'completed', 'reject' => 'rejected'][$answer];
             $official = in_array($answer, ['approve', 'reject']);
             q('UPDATE transfers SET status = ?, decided_by = ?, decided_at = NOW() WHERE id = ?', [$new, $official ? $id : null, $t['id']]);
+            tellTransfer($me, $t, $answer, TRANSFERS[$new]);
             if ($answer === 'approve') {
                 $c = one(COW . ' WHERE c.id = ? FOR UPDATE', [$t['cow_registration_id']]);
                 if ((int) $c['user_id'] !== (int) $t['seller_id'] || $c['record_status'] !== 'active') throw new AppError('The seller no longer owns this cow');
@@ -267,7 +296,7 @@ $actions = [
                 q('UPDATE ownership_history SET is_current = 0, end_date = NOW() WHERE cow_registration_id = ? AND is_current = 1', [$c['id']]);
                 q("INSERT INTO ownership_history (cow_registration_id, user_id, owner_name, transfer_type, transfer_date, start_date, is_current) SELECT ?, id, full_name, 'transfer', NOW(), NOW(), 1 FROM users WHERE id = ?", [$c['id'], $t['buyer_id']]);
                 // The old owner's PIN and address stop working for the new owner's cow.
-                q('UPDATE cow_registrations SET user_id = ?, owner_name = NULL, owner_place = NULL, owner_phone = NULL, pin_hash = NULL WHERE id = ?', [$t['buyer_id'], $c['id']]);
+                q('UPDATE cow_registrations SET user_id = ?, owner_name = NULL, owner_place = NULL, owner_place_code = NULL, owner_phone = NULL, owner_email = NULL, pin_hash = NULL WHERE id = ?', [$t['buyer_id'], $c['id']]);
                 q('UPDATE listings SET active = 0 WHERE cow_registration_id = ?', [$c['id']]);
             }
             return [];
@@ -284,9 +313,15 @@ $actions = [
         if ($price <= 0 || $price > 99999999) throw new AppError('Enter the price');
         q('INSERT INTO listings (cow_registration_id, seller_id, title, price, age, weight, city, province) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
             [$c['id'], $me['id'], $c['cow_breed'] . (genderOf($c) === 'Male' ? ' bull' : ' cow'), $price, text('age', 40, true), text('weight', 30, true) . ' kg', text('city', 100, true), text('province', 100)]);
-        return ['listing' => (string) lastId()];
+        $no = lastId();
+        logAction($me, 'market', 'Listed a cow for sale', $c['cow_id'], '', ['Price' => ['', number_format($price)]]);
+        return ['listing' => (string) $no];
     },
-    'listing_remove' => function () { q('UPDATE listings SET active = 0 WHERE id = ? AND seller_id = ?', [text('id'), $GLOBALS['me']['id']]); return []; },
+    'listing_remove' => function () {
+        global $me;
+        if (q('UPDATE listings SET active = 0 WHERE id = ? AND seller_id = ? AND active = 1', [text('id'), $me['id']]) === 1) logAction($me, 'market', 'Removed a listing', one('SELECT c.cow_id FROM listings l JOIN cow_registrations c ON c.id = l.cow_registration_id WHERE l.id = ?', [text('id')])['cow_id']);
+        return [];
+    },
     'listing_save' => function () {
         global $me, $in;
         if (empty($in['on'])) q('DELETE FROM saved_listings WHERE user_id = ? AND listing_id = ?', [$me['id'], text('id')]);
@@ -313,6 +348,8 @@ $actions = [
         $l = one('SELECT * FROM listings WHERE id = ?', [text('id')]) ?: throw new AppError('Listing not found');
         if (!one('SELECT 1 AS x FROM reports WHERE by_id = ? AND about_id = ? AND title = ? AND done = 0', [$me['id'], $l['seller_id'], "Listing: {$l['title']}"])) {
             q("INSERT INTO reports (kind, title, detail, by_id, about_id) VALUES ('Report', ?, 'Reported from the listing page.', ?, ?)", ["Listing: {$l['title']}", $me['id'], $l['seller_id']]);
+            logAction($me, 'market', 'Reported a listing', null, $l['title']);
+            foreach (allOfficials() as $o) tellUser($o, 'A listing was reported', $l['title'], '/reports', null, false);
         }
         return [];
     },
@@ -323,7 +360,11 @@ $actions = [
         need('user');
         $c = one('SELECT * FROM cow_registrations WHERE cow_id = ?', [strtoupper(text('id'))]);
         if (!$c || $c['user_id']) throw new AppError($c && (int) $c['user_id'] === (int) $me['id'] ? 'This cow is already in My Cows' : 'No unlinked cow has this number');
-        if (!one("SELECT 1 AS x FROM claims WHERE user_id = ? AND cow_registration_id = ? AND status = 'waiting'", [$me['id'], $c['id']])) q('INSERT INTO claims (user_id, cow_registration_id) VALUES (?, ?)', [$me['id'], $c['id']]);
+        if (!one("SELECT 1 AS x FROM claims WHERE user_id = ? AND cow_registration_id = ? AND status = 'waiting'", [$me['id'], $c['id']])) {
+            q('INSERT INTO claims (user_id, cow_registration_id) VALUES (?, ?)', [$me['id'], $c['id']]);
+            logAction($me, 'cow', 'Asked to link a cow', $c['cow_id'], (string) $c['owner_name']);
+            foreach (inCharge($c) as $o) tellUser($o, "{$me['full_name']} asks for {$c['cow_id']}", "It is recorded for {$c['owner_name']}. Check the receipt and the ID before you accept.", "/owners/u{$me['id']}", $c['cow_id'], false);
+        }
         return [];
     },
     'claim_answer' => function () {
@@ -335,6 +376,10 @@ $actions = [
             if ($yes && q('UPDATE cow_registrations SET user_id = ?, owner_name = NULL WHERE id = ? AND user_id IS NULL', [$m['user_id'], $m['cow_registration_id']]) !== 1) throw new AppError('This cow already has an account');
             if ($yes) q('UPDATE ownership_history SET user_id = ? WHERE cow_registration_id = ? AND is_current = 1 AND user_id IS NULL', [$m['user_id'], $m['cow_registration_id']]);
             q('UPDATE claims SET status = ?, decided_by = ? WHERE id = ?', [$yes ? 'accepted' : 'declined', $me['id'], $m['id']]);
+            $c = one(COW . ' WHERE c.id = ?', [$m['cow_registration_id']]);
+            $farmer = one('SELECT full_name FROM users WHERE id = ?', [$m['user_id']])['full_name'];
+            logAction($me, 'cow', $yes ? 'Linked a cow to an account' : 'Declined a request to link a cow', $c['cow_id'], $farmer, $yes ? ['Owner' => ['No account', $farmer]] : []);
+            tellUser((int) $m['user_id'], $yes ? "{$c['cow_id']} is now in My Cows" : "Your request for {$c['cow_id']} was declined", $yes ? 'A Market Official linked it to your account.' : 'Bring your receipt and your ID to the municipal office.', $yes ? "/cows/{$c['cow_id']}" : '', $c['cow_id']);
             return [];
         });
     },
@@ -343,7 +388,11 @@ $actions = [
     'user_status' => function () { setUserStatus($GLOBALS['me'], (int) text('id'), text('status')); return []; },
     'official_add' => fn () => ['password' => addOfficial($GLOBALS['me'], text('name', 100), text('email'))],
     'password_reset' => fn () => ['password' => newPasswordFor($GLOBALS['me'], (int) text('id'))],
-    'report_done' => function () { need('admin'); q('UPDATE reports SET done = 1 WHERE id = ?', [text('id')]); return []; },
+    'report_done' => function () {
+        need('admin');
+        if (q('UPDATE reports SET done = 1 WHERE id = ? AND done = 0', [text('id')]) === 1) logAction($GLOBALS['me'], 'account', 'Finished a report or message', null, one('SELECT title FROM reports WHERE id = ?', [text('id')])['title']);
+        return [];
+    },
 
     // ---- Account ----
     'profile' => function () {
@@ -351,7 +400,14 @@ $actions = [
         $email = mb_strtolower(text('email'));
         if (!filter_var($email, FILTER_VALIDATE_EMAIL)) throw new AppError('Enter a valid email address');
         if (one('SELECT 1 AS x FROM users WHERE email = ? AND id <> ?', [$email, $me['id']])) throw new AppError('Another account uses this email');
-        q('UPDATE users SET full_name = ?, email = ?, phone = ?, place = ? WHERE id = ?', [text('name', 100, true), $email, text('phone', 40) ?: null, text('place') ?: null, $me['id']]);
+        // Apps from before the address lists send only a text. It never replaces an address with a barangay.
+        [$place, $code, $street] = [$me['place'], $me['place_code'], $me['street']];
+        if (isset($in['place_code'])) {
+            [$code, $street] = [text('place_code', 10), text('street', 90) ?: null];
+            $place = addressText($code, (string) $street) ?? throw new AppError('Choose the province, municipality and barangay of your permanent address');
+        } elseif (!$code) $place = text('place') ?: null;
+        q('UPDATE users SET full_name = ?, email = ?, phone = ?, place = ?, place_code = ?, street = ? WHERE id = ?', [text('name', 100, true), $email, text('phone', 40) ?: null, $place, $code, $street, $me['id']]);
+        logAction($me, 'account', 'Changed their profile', null, '', ['Name' => [$me['full_name'], text('name', 100)], 'Email' => [$me['email'], $email], 'Mobile number' => [$me['phone'], text('phone', 40)], 'Address' => [$me['place'], $place], 'Photo' => ['', !empty($in['photo']) ? 'New photo' : '']]);
         if (!empty($in['photo'])) q('UPDATE users SET profile_picture = ? WHERE id = ?', [savePhoto((string) $in['photo'], 'profile_pictures'), $me['id']]);
         return [];
     },
@@ -361,6 +417,7 @@ $actions = [
         if (!password_verify((string) ($in['old'] ?? ''), $me['password'])) { countTry('pw:' . $me['id']); throw new AppError('The current password is wrong'); }
         checkPassword((string) ($in['new'] ?? ''));
         q('UPDATE users SET password = ? WHERE id = ?', [password_hash((string) $in['new'], PASSWORD_DEFAULT), $me['id']]);
+        logAction($me, 'account', 'Changed their password');
         q('DELETE FROM app_tokens WHERE user_id = ? AND token_hash <> ?', [$me['id'], $tokenHash]); // other phones must log in again
         return [];
     },
@@ -380,7 +437,7 @@ try {
     $data = $actions[$action]();
     if (isset($data['bye'])) send(['ok' => true]);
     q('UPDATE app_tokens SET last_used = NOW() WHERE token_hash = ?', [$tokenHash]);
-    $extra = in_array($action, ['ready', 'analyze', 'read_certificate', 'verify', 'pin_open'], true) ? []
+    $extra = in_array($action, ['ready', 'history', 'analyze', 'read_certificate', 'verify'], true) ? []
         : ['state' => appState(one('SELECT * FROM users WHERE id = ?', [$me['id']]))] + (in_array($action, ['state', 'register'], true) ? ['numbers' => numbersFor($tokenHash)] : []);
     send(['ok' => true] + $data + $extra);
 } catch (AppError $e) {

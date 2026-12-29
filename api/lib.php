@@ -3,6 +3,9 @@
 require_once __DIR__ . '/../includes/db.php';
 
 class AppError extends Exception {}
+require_once __DIR__ . '/notify.php';
+require_once __DIR__ . '/mail.php';
+require_once __DIR__ . '/places.php';
 
 function q(string $sql, array $args = [])
 {
@@ -32,18 +35,21 @@ const APPROVALS = ['pending' => 'Pending review', 'correction' => 'Needs correct
 const TRANSFERS = ['buyer' => 'Waiting for buyer', 'official' => 'Waiting for official', 'completed' => 'Completed', 'rejected' => 'Rejected', 'cancelled' => 'Cancelled'];
 const PURPOSES = ['breeding' => 'Breeding', 'dairy' => 'Dairy', 'slaughter' => 'Meat', 'other' => 'Other', 'caring' => 'Caring', 'auction' => 'Auction', 'buy_sell' => 'Buy and sell'];
 const VIEWS = ['front', 'back', 'left', 'right'];
-const COW = "SELECT c.*, u.full_name AS user_name, u.place AS user_place, u.phone AS user_phone, e.full_name AS entered_name, d.full_name AS decided_name
+const COW = "SELECT c.*, u.full_name AS user_name, u.place AS user_place, u.place_code AS user_place_code, u.phone AS user_phone, u.email AS user_email, e.full_name AS entered_name, d.full_name AS decided_name
     FROM cow_registrations c LEFT JOIN users u ON u.id = c.user_id LEFT JOIN users e ON e.id = COALESCE(c.entered_by, c.user_id) LEFT JOIN users d ON d.id = c.decided_by";
 
 function siteUrl(): string
 {
-    $https = !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off';
+    $https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') || ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https' || str_ends_with($_SERVER['HTTP_HOST'] ?? '', '.ts.net');
     // SITE_URL can be set when the website has a real address. It is printed in every QR code.
     return getenv('SITE_URL') ?: ($https ? 'https' : 'http') . '://' . ($_SERVER['HTTP_HOST'] ?? 'localhost') . '/incowgnito/';
 }
 /** The address printed in QR codes. "localhost" works only on this PC, so a phone gets the address of this PC on the network. */
 function publicUrl(): string
 {
+    // The online address, set in .htaccess. The automatic check runs outside Apache, so it reads the file.
+    if ($online = getenv('PUBLIC_URL')) return $online;
+    if (preg_match('/^SetEnv\s+PUBLIC_URL\s+"?([^"\s]+)/m', (string) @file_get_contents(__DIR__ . '/../.htaccess'), $m)) return $m[1];
     $url = siteUrl();
     if (!in_array(parse_url($url, PHP_URL_HOST), ['localhost', '127.0.0.1', '[::1]'], true)) return $url;
     $s = @stream_socket_client('udp://192.0.2.1:9'); // nothing is sent; Windows only picks the network
@@ -51,19 +57,6 @@ function publicUrl(): string
     return filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) && !str_starts_with($ip, '127.') ? "http://$ip/incowgnito/" : $url;
 }
 function day(?string $date): string { return $date ? date('j M Y', strtotime($date)) : ''; }
-/** A partly hidden name, as in GCash: Juan Dela Cruz -> JU*N DE*A C. */
-function hiddenName(string $name): string
-{
-    $words = preg_split('/\s+/u', mb_strtoupper(trim($name)), -1, PREG_SPLIT_NO_EMPTY);
-    $last = count($words) > 1 ? mb_substr(array_pop($words), 0, 1) . '.' : '';
-    $hide = function (string $w): string {
-        $n = mb_strlen($w);
-        if ($n < 3) return str_ends_with($w, '.') ? $w : mb_substr($w, 0, 1) . '*';
-        $show = $n === 3 ? 1 : 2;
-        return mb_substr($w, 0, $show) . str_repeat('*', $n - $show - 1) . mb_substr($w, -1);
-    };
-    return trim(implode(' ', array_map($hide, $words)) . ' ' . $last);
-}
 function cowStatus(array $c): string { return APPROVALS[$c['approval']] ?? ucfirst($c['record_status']); }
 function ownerOf(array $c): string { return $c['user_name'] ?? $c['owner_name'] ?? 'Unknown'; }
 function genderOf(array $c): string
@@ -98,7 +91,7 @@ function cowView(array $c, array $history, array $health): array
     return [
         'id' => $c['cow_id'], 'breed' => $c['cow_breed'] ?? '', 'gender' => genderOf($c), 'purpose' => purposeOf($c), 'status' => cowStatus($c),
         'photos' => photosOf($c), 'owner' => ownerOf($c), 'ownerId' => $c['user_id'] ? (int) $c['user_id'] : null,
-        'place' => $c['owner_place'] ?: ($c['user_place'] ?? ''), 'enteredBy' => $c['entered_name'] ?? '', 'enteredById' => (int) ($c['entered_by'] ?? $c['user_id']),
+        'place' => ownerPlace($c), 'placeCode' => $c['user_id'] ? ($c['user_place_code'] ?? '') : ($c['owner_place_code'] ?? ''), 'enteredBy' => $c['entered_name'] ?? '', 'enteredById' => (int) ($c['entered_by'] ?? $c['user_id']),
         'date' => day($c['registered_at']), 'at' => strtotime($c['registered_at']) * 1000, 'cert' => certificateNo($c), 'certType' => $c['certificate_type'] ?? '',
         'document' => $c['document_image'] ? siteUrl() . 'uploads/documents/' . rawurlencode(basename($c['document_image'])) : null,
         'reason' => $done ? null : $c['decision_reason'], 'decidedBy' => $c['decided_name'], 'decidedAt' => $c['decided_at'] ? strtotime($c['decided_at']) * 1000 : null,
@@ -108,6 +101,9 @@ function cowView(array $c, array $history, array $health): array
     ];
 }
 
+/** The address of the account comes first, because the owner keeps it up to date. */
+function ownerPlace(array $c): string { return (string) (!empty($c['user_place_code']) ? $c['user_place'] : ($c['owner_place'] ?: ($c['user_place'] ?? ''))); }
+
 function groupBy(array $rows, string $key): array { $out = []; foreach ($rows as $r) $out[$r[$key]][] = $r; return $out; }
 
 function meView(array $u): array
@@ -115,7 +111,7 @@ function meView(array $u): array
     $photo = $u['profile_picture'] ?? '';
     $has = $photo && !str_starts_with($photo, 'default') && is_file(__DIR__ . '/../uploads/profile_pictures/' . basename($photo));
     return ['id' => (int) $u['id'], 'role' => ROLES[$u['user_type']], 'name' => $u['full_name'], 'email' => $u['email'], 'type' => TYPES[$u['user_type']],
-        'phone' => $u['phone'] ?? '', 'place' => $u['place'] ?? '', 'since' => date('F Y', strtotime($u['created_at'])),
+        'phone' => $u['phone'] ?? '', 'place' => $u['place'] ?? '', 'placeCode' => $u['place_code'] ?? '', 'street' => $u['street'] ?? '', 'since' => date('F Y', strtotime($u['created_at'])),
         'photo' => $has ? siteUrl() . 'uploads/profile_pictures/' . rawurlencode(basename($photo)) : null];
 }
 
@@ -136,7 +132,8 @@ function appState(array $me): array
     $state = ['me' => meView($me), 'server' => onServerPc(), 'verifyUrl' => publicUrl() . 'verify.php?id=', 'apk' => appVersion(),
         'cows' => array_map(fn ($c) => cowView($c, $history[$c['id']] ?? [], $health[$c['id']] ?? [])
             // Only officials see the other registration, because it can belong to somebody else.
-            + ($team ? ['check' => checkView($c)] : []) + (isset($doubles[$c['id']]) ? ['duplicates' => array_map(fn ($d) => ['id' => $d['cow_id'], 'approved' => $d['approval'] === 'approved', 'why' => $d['why']], duplicatesOf($c, $doubles))] : []), $cows),
+            + ($team ? ['check' => checkView($c), 'contact' => ['email' => $c['owner_email'], 'phone' => $c['owner_phone']]] : []) + (isset($doubles[$c['id']]) ? ['duplicates' => array_map(fn ($d) => ['id' => $d['cow_id'], 'approved' => $d['approval'] === 'approved', 'why' => $d['why']], duplicatesOf($c, $doubles))] : []), $cows),
+        'notices' => noticesOf((int) $id, 30), 'messages' => $team ? messagesOut() : [], 'mail' => mailReady(),
         'transfers' => [], 'listings' => [], 'saved' => [], 'chats' => [], 'users' => [], 'reports' => [], 'owners' => [], 'claims' => [], 'verifiedThisWeek' => 0];
 
     $sql = 'SELECT t.*, c.cow_id, c.cow_breed, s.full_name AS seller, b.full_name AS buyer, d.full_name AS decided FROM transfers t JOIN cow_registrations c ON c.id = t.cow_registration_id
@@ -161,11 +158,11 @@ function appState(array $me): array
     } else {
         $claims = groupBy(q("SELECT m.id, m.user_id, c.cow_id, c.owner_name FROM claims m JOIN cow_registrations c ON c.id = m.cow_registration_id WHERE m.status = 'waiting'"), 'user_id');
         foreach (q("SELECT * FROM users WHERE user_type = 'user' ORDER BY full_name") as $u) {
-            $state['owners'][] = ['key' => 'u' . $u['id'], 'id' => (int) $u['id'], 'name' => $u['full_name'], 'place' => $u['place'] ?? '', 'phone' => $u['phone'] ?? '', 'account' => true,
+            $state['owners'][] = ['key' => 'u' . $u['id'], 'id' => (int) $u['id'], 'name' => $u['full_name'], 'place' => $u['place'] ?? '', 'phone' => $u['phone'] ?? '', 'email' => $u['email'], 'account' => true,
                 'claims' => array_map(fn ($m) => ['id' => (int) $m['id'], 'cow' => $m['cow_id'], 'owner' => $m['owner_name']], $claims[$u['id']] ?? [])];
         }
-        foreach (q('SELECT owner_name, MAX(owner_place) AS place, MAX(owner_phone) AS phone FROM cow_registrations WHERE user_id IS NULL AND owner_name IS NOT NULL GROUP BY owner_name') as $o) {
-            $state['owners'][] = ['key' => 'n' . $o['owner_name'], 'id' => null, 'name' => $o['owner_name'], 'place' => $o['place'] ?? '', 'phone' => $o['phone'] ?? '', 'account' => false, 'claims' => []];
+        foreach (q('SELECT owner_name, MAX(owner_place) AS place, MAX(owner_place_code) AS code, MAX(owner_phone) AS phone, MAX(owner_email) AS email FROM cow_registrations WHERE user_id IS NULL AND owner_name IS NOT NULL GROUP BY owner_name') as $o) {
+            $state['owners'][] = ['key' => 'n' . $o['owner_name'], 'id' => null, 'name' => $o['owner_name'], 'place' => $o['place'] ?? '', 'placeCode' => $o['code'] ?? '', 'phone' => $o['phone'] ?? '', 'email' => $o['email'] ?? '', 'account' => false, 'claims' => []];
         }
     }
     if ($official) {
@@ -181,32 +178,45 @@ function appState(array $me): array
 /** The version of the Android app that can be downloaded, or 0 */
 function appVersion(): int { return (int) @file_get_contents(__DIR__ . '/../download/version.txt'); }
 
-/** What a scan shows. Other people see a partly hidden name, and a pending cow shows its status only. */
+/** The office where every registration of this system is made and approved */
+const REGISTRY_PLACE = 'Padre Garcia, Batangas';
+
+/** What a reference number or QR code shows: if the cow is registered and verified, its purpose, and where and when. Only the owner and officials also see who and which cow. */
 function verifyCow(string $id, ?array $me): ?array
 {
     $c = one(COW . ' WHERE c.cow_id = ?', [$id]);
     if (!$c) return null;
     $own = $me && $c['user_id'] && (int) $c['user_id'] === (int) $me['id'];
     $full = $own || ($me && $me['user_type'] !== 'user');
-    $out = ['id' => $c['cow_id'], 'status' => cowStatus($c), 'registered' => $c['approval'] === 'approved', 'own' => $own, 'full' => $full];
-    if ($full) $out += ['owner' => ownerOf($c), 'cert' => certificateNo($c)];
-    if (!$out['registered']) return $out;
-    q('INSERT INTO verifications (cow_registration_id, user_id) VALUES (?, ?)', [$c['id'], $me['id'] ?? null]);
-    return $out + ['owner' => hiddenName(ownerOf($c)), 'breed' => $c['cow_breed'] ?? '', 'gender' => genderOf($c), 'photos' => photosOf($c)];
+    $out = ['id' => $c['cow_id'], 'status' => cowStatus($c), 'registered' => $c['approval'] === 'approved', 'own' => $own, 'full' => $full,
+        'purpose' => purposeOf($c), 'where' => REGISTRY_PLACE, 'date' => day($c['registered_at'])];
+    if ($full) $out += ['owner' => ownerOf($c), 'cert' => certificateNo($c), 'breed' => $c['cow_breed'] ?? '', 'gender' => genderOf($c), 'photos' => photosOf($c)];
+    if ($out['registered']) q('INSERT INTO verifications (cow_registration_id, user_id) VALUES (?, ?)', [$c['id'], $me['id'] ?? null]);
+    return $out;
 }
 
-/** The owner's PIN opens a few more details. Five wrong tries lock it for 15 minutes. */
-function openWithPin(string $id, string $pin): array
+/** The PIN of the owner opens the certificate one time, without an account. Then the PIN is gone. Five wrong tries lock it for 15 minutes. */
+function certificateWithPin(string $id, string $pin): array
 {
     $c = one(COW . ' WHERE c.cow_id = ?', [$id]);
-    if (!$c || $c['approval'] !== 'approved') throw new AppError('Cow not found');
+    if (!$c || $c['approval'] !== 'approved') throw new AppError('This cow is not registered yet, so it has no certificate');
     if ($c['pin_locked_until'] && strtotime($c['pin_locked_until']) > time()) throw new AppError('Too many wrong tries. Wait 15 minutes.');
-    if (!$c['pin_hash'] || !password_verify($pin, $c['pin_hash'])) {
+    if (!$c['pin_hash']) throw new AppError('The PIN was already used, or no PIN was made. Ask a Market Official for a new PIN.');
+    if (!password_verify($pin, $c['pin_hash'])) {
         q('UPDATE cow_registrations SET pin_locked_until = IF(pin_tries >= 4, NOW() + INTERVAL 15 MINUTE, NULL), pin_tries = IF(pin_tries >= 4, 0, pin_tries + 1) WHERE id = ?', [$c['id']]);
         throw new AppError('Wrong PIN');
     }
-    q('UPDATE cow_registrations SET pin_tries = 0, pin_locked_until = NULL WHERE id = ?', [$c['id']]);
-    return ['purpose' => purposeOf($c), 'date' => day($c['registered_at'])];
+    $history = q("SELECT h.*, u.full_name FROM ownership_history h LEFT JOIN users u ON u.id = h.user_id WHERE h.cow_registration_id = ? AND h.transfer_type <> 'status_change' ORDER BY h.start_date DESC, h.id DESC", [$c['id']]);
+    $keep = ['id', 'owner', 'breed', 'gender', 'status', 'purpose', 'date', 'place', 'description', 'marks', 'coat', 'photos', 'history']; // only what is printed
+    $cow = array_intersect_key(cowView($c, $history, []), array_flip($keep));
+    together(function () use ($c) {
+        // Two people with the same PIN at the same moment: only the first one gets the certificate.
+        $used = q('UPDATE cow_registrations SET pin_hash = NULL, pin_tries = 0, pin_locked_until = NULL WHERE id = ? AND pin_hash = ?', [$c['id'], $c['pin_hash']]);
+        if ($used !== 1) throw new AppError('The PIN was already used. Ask a Market Official for a new PIN.');
+        logAction([], 'cow', 'Opened the certificate with the PIN', $c['cow_id'], ownerOf($c));
+        tellOwner($c, "The PIN of {$c['cow_id']} was used", 'Its certificate was opened for printing, and the PIN no longer works. If this was not you, go to the municipal office.', false);
+    });
+    return ['cow' => $cow, 'verifyUrl' => publicUrl() . 'verify.php?id='];
 }
 
 /** A free COW-2026-0000 number that no cow and no phone is using */
@@ -227,12 +237,13 @@ function countTry(string $who): void { q('INSERT INTO login_attempts (who) VALUE
 function checkLogin(string $email, string $password): array
 {
     $email = mb_strtolower(trim($email));
-    $keys = ['mail:' . $email, 'ip:' . ($_SERVER['REMOTE_ADDR'] ?? '')];
+    $keys = ['mail:' . $email];
     if (tooManyTries($keys[0])) throw new AppError('Too many wrong tries. Wait 15 minutes.');
     $u = one('SELECT * FROM users WHERE email = ?', [$email]);
     if (!$u || !password_verify($password, $u['password'])) { countTry($keys[0]); throw new AppError('Wrong email or password'); }
     if ($u['status'] === 'pending') throw new AppError('A Market Official must approve this account first');
     if ($u['status'] === 'suspended') throw new AppError('This account is suspended. Contact the municipal office.');
+    logAction($u, 'login', 'Logged in');
     return $u;
 }
 function checkPassword(string $p): void
@@ -278,18 +289,20 @@ function cannotDecide(array $c, array $me): ?string
 }
 
 /** A Market Official approves, sends back or rejects a registration, on the server PC or in the field. Approving waits until the server PC checked the cow. */
-function decideCow(array $me, string $id, string $status, string $reason, string $breed, string $gender, ?string $description = null, bool $different = false): void
+function decideCow(array $me, string $id, string $status, string $reason, string $breed, string $gender, ?string $description = null, bool $different = false, bool $sameCow = false): void
 {
     mustBe($me, 'admin');
     if (!in_array($status, DECISIONS, true)) throw new AppError('Choose a decision');
     $reason = $status === 'approved' ? null : mb_substr(trim($reason), 0, 250);
     if ($reason === '') throw new AppError('Write the reason, so the owner knows what to do');
-    together(function () use ($me, $id, $status, $reason, $breed, $gender, $description, $different) {
+    together(function () use ($me, $id, $status, $reason, $breed, $gender, $description, $different, $sameCow) {
         q("SELECT GET_LOCK('incow_decide', 30)"); // two doubles cannot be approved at the same moment
         q('SELECT id FROM cow_registrations WHERE cow_id = ? FOR UPDATE', [$id]); // two people cannot decide at the same time
         $c = one(COW . ' WHERE c.cow_id = ?', [$id]) ?? throw new AppError('Cow not found');
         if ($why = cannotDecide($c, $me)) throw new AppError($why);
         // What the official confirmed comes before what the farmer or the AI wrote.
+        if (!canReach($c)) throw new AppError('Add the owner’s email or mobile number first, so the decision can be sent to them');
+        $before = $c;
         $breed = in_array($breed, BREEDS, true) ? $breed : (string) $c['cow_breed'];
         $gender = in_array($gender, ['Male', 'Female'], true) ? $gender : genderOf($c);
         if ($status === 'approved') {
@@ -297,17 +310,25 @@ function decideCow(array $me, string $id, string $status, string $reason, string
             if (partsLeft($c)) {
                 throw new AppError(aiRunning(5000) && aiRunning(5001) ? 'The server PC is still checking this cow. Wait until it is finished, then approve.' : 'The server PC did not check this cow yet. InCOWgnito must be open on the server PC in the office.');
             }
+            $mixed = mixedPhotos($c);
+            if ($mixed && !$sameCow) throw new AppError("$mixed Send it back for correction, or tick that you compared the four photos and they show the same cow. If you do not see this tick, update the app.");
             $doubles = array_filter(duplicatesOf($c), fn ($d) => $d['approval'] === 'approved');
             if ($doubles && !$different) throw new AppError('This cow is already registered as ' . implode(', ', array_column($doubles, 'cow_id')) . '. Reject it, or tick that you compared both and they are different cows.');
             if ($doubles) q('UPDATE cow_registrations SET ai_results = ? WHERE id = ?', [$c['ai_results'] = json_encode(['different' => array_column($doubles, 'cow_id')] + aiOf($c), JSON_UNESCAPED_UNICODE), $c['id']]);
         }
         q('UPDATE cow_registrations SET approval = ?, decision_reason = ?, decided_by = ?, decided_at = NOW(), cow_breed = ?, gender = ? WHERE id = ?', [$status, $reason, $me['id'], $breed, strtolower($gender) ?: null, $c['id']]);
         // The text the official corrected is the one printed on the certificate.
-        if ($description !== null && (trim($description) !== '' || descriptionOf($c) !== '')) q('UPDATE cow_registrations SET ai_results = ? WHERE id = ?', [json_encode(['description' => mb_substr(trim($description), 0, 160)] + aiOf($c), JSON_UNESCAPED_UNICODE), $c['id']]);
+        if ($description !== null && (trim($description) !== '' || descriptionOf($c) !== '')) q('UPDATE cow_registrations SET ai_results = ? WHERE id = ?', [json_encode(['description' => mb_substr(trim($description), 0, TEXT_MOST)] + aiOf($c), JSON_UNESCAPED_UNICODE), $c['id']]);
         if ($status === 'approved') {
             q("INSERT INTO ownership_history (cow_registration_id, user_id, owner_name, transfer_type, start_date, is_current) SELECT id, user_id, ?, 'initial_registration', registered_at, 1 FROM cow_registrations WHERE id = ?
                 AND NOT EXISTS (SELECT 1 FROM ownership_history h WHERE h.cow_registration_id = cow_registrations.id AND h.transfer_type <> 'status_change')", [ownerOf($c), $c['id']]);
         }
+        $after = one(COW . ' WHERE c.id = ?', [$c['id']]);
+        logAction($me, 'cow', ['approved' => 'Approved a cow', 'correction' => 'Sent a cow back for correction', 'rejected' => 'Rejected a cow'][$status], $id, ownerOf($c), [
+            'Status' => ['Pending review', $status === 'approved' ? 'Approved' : APPROVALS[$status]], 'Reason' => ['', $reason], 'Breed' => [$before['cow_breed'], $after['cow_breed']], 'Gender' => [genderOf($before), genderOf($after)],
+            'Description' => [descriptionOf($before), descriptionOf($after)], 'Compared, different from' => ['', !empty($doubles) ? implode(', ', array_column($doubles, 'cow_id')) : ''],
+            'Compared the four photos' => ['', !empty($mixed) ? 'They show the same cow' : '']]);
+        tellDecision($after);
     });
 }
 
@@ -317,10 +338,21 @@ function setUserStatus(array $me, int $id, string $to): void
     mustBe($me, 'admin');
     $u = one('SELECT * FROM users WHERE id = ?', [$id]) ?? throw new AppError('User not found');
     if ((int) $u['id'] === (int) $me['id']) throw new AppError('You cannot change your own account here');
-    if ($to === 'declined' && $u['status'] === 'pending') q("DELETE FROM users WHERE id = ? AND status = 'pending'", [$id]);
-    elseif ($to === 'active' || ($to === 'suspended' && $u['status'] === 'active')) q('UPDATE users SET status = ? WHERE id = ?', [$to, $id]);
-    else throw new AppError('This account was already changed');
-    if ($to === 'suspended') q('DELETE FROM app_tokens WHERE user_id = ?', [$id]);
+    $names = ['active' => 'Active', 'pending' => 'For approval', 'suspended' => 'Suspended', 'declined' => 'Declined and removed'];
+    together(function () use ($me, $id, $to, $u, $names) {
+        $page = publicUrl() . 'login.php';
+        $say = fn (string $title, string $text) => sendOut($u['full_name'], $u['email'], $u['phone'], $title, $text, null, $page, $u['user_type'] === 'admin');
+        if ($to === 'declined' && $u['status'] === 'pending') {
+            q("DELETE FROM users WHERE id = ? AND status = 'pending'", [$id]);
+            $say('Your account request was declined', 'A Market Official did not accept your request for a Market Official account. For questions, go to the municipal office.');
+        } elseif ($to === 'active' || ($to === 'suspended' && $u['status'] === 'active')) {
+            q('UPDATE users SET status = ? WHERE id = ?', [$to, $id]);
+            if ($to === 'suspended') $say('Your account is suspended', 'You cannot log in now. For questions, go to the municipal office.');
+            elseif ($u['status'] !== 'active') $say($u['status'] === 'pending' ? 'Your account is approved' : 'Your account is active again', 'You can log in now.');
+        } else throw new AppError('This account was already changed');
+        if ($to === 'suspended') q('DELETE FROM app_tokens WHERE user_id = ?', [$id]);
+        logAction($me, 'account', ['active' => $u['status'] === 'pending' ? 'Approved an account' : 'Restored an account', 'suspended' => 'Suspended an account', 'declined' => 'Declined an account'][$to], null, "{$u['full_name']}, {$u['email']}", ['Status' => [$names[$u['status']], $names[$to]]]);
+    });
 }
 
 /** A Market Official adds another one. Returns the first password, which is shown once. */
@@ -333,7 +365,10 @@ function addOfficial(array $me, string $name, string $email): string
     if (!filter_var($email, FILTER_VALIDATE_EMAIL)) throw new AppError('Enter a valid email address');
     if (one('SELECT 1 AS x FROM users WHERE email = ?', [$email])) throw new AppError('This email already has an account');
     $password = 'Cow-' . bin2hex(random_bytes(4));
-    q("INSERT INTO users (full_name, email, password, user_type) VALUES (?, ?, ?, 'admin')", [$name, $email, password_hash($password, PASSWORD_DEFAULT)]);
+    together(function () use ($me, $name, $email, $password) {
+        q("INSERT INTO users (full_name, email, password, user_type) VALUES (?, ?, ?, 'admin')", [$name, $email, password_hash($password, PASSWORD_DEFAULT)]);
+        logAction($me, 'account', 'Added a Market Official', null, "$name, $email");
+    });
     return $password;
 }
 
@@ -342,8 +377,13 @@ function newPasswordFor(array $me, int $id): string
     mustBe($me, 'admin');
     $u = one("SELECT * FROM users WHERE id = ? AND status = 'active' AND id <> ?", [$id, $me['id']]) ?? throw new AppError('User not found');
     $password = 'Cow-' . bin2hex(random_bytes(4));
-    q('UPDATE users SET password = ? WHERE id = ?', [password_hash($password, PASSWORD_DEFAULT), $u['id']]);
-    q('DELETE FROM app_tokens WHERE user_id = ?', [$u['id']]);
+    together(function () use ($me, $u, $password) {
+        q('UPDATE users SET password = ? WHERE id = ?', [password_hash($password, PASSWORD_DEFAULT), $u['id']]);
+        q('DELETE FROM app_tokens WHERE user_id = ?', [$u['id']]);
+        logAction($me, 'account', 'Gave a new password', null, "{$u['full_name']}, {$u['email']}");
+        // The password itself is never sent. It is given in person.
+        tellUser((int) $u['id'], 'Your password was changed', 'A Market Official gave you a new password. If you did not ask for it, go to the municipal office.', '/account');
+    });
     return $password;
 }
 
@@ -353,9 +393,19 @@ function newPasswordFor(array $me, int $id): string
 function onServerPc(): bool
 {
     // A tunnel or proxy makes everyone look like this PC, so those visitors are refused.
-    foreach (['HTTP_X_FORWARDED_FOR', 'HTTP_FORWARDED', 'HTTP_X_REAL_IP', 'HTTP_CF_CONNECTING_IP', 'HTTP_VIA'] as $sign) if (!empty($_SERVER[$sign])) return false;
+    foreach (['HTTP_X_FORWARDED_FOR', 'HTTP_FORWARDED', 'HTTP_X_REAL_IP', 'HTTP_CF_CONNECTING_IP', 'HTTP_VIA', 'HTTP_X_FORWARDED_HOST', 'HTTP_X_FORWARDED_PROTO', 'HTTP_TAILSCALE_FUNNEL_REQUEST'] as $sign) if (!empty($_SERVER[$sign])) return false;
+    // The office opens the website as "localhost" or by number. An online address (a name) is never the server PC.
+    $host = parse_url('http://' . ($_SERVER['HTTP_HOST'] ?? 'localhost'), PHP_URL_HOST) ?: '';
+    if ($host !== 'localhost' && !filter_var(trim($host, '[]'), FILTER_VALIDATE_IP)) return false;
     $from = preg_replace('/^::ffff:/i', '', $_SERVER['REMOTE_ADDR'] ?? '');
     return in_array($from, ['127.0.0.1', '::1'], true) || ($from !== '' && $from === preg_replace('/^::ffff:/i', '', $_SERVER['SERVER_ADDR'] ?? ''));
+}
+/** Address of the visitor. Behind the tunnel everyone comes from this PC, so the tunnel's own note is used. */
+function visitor(): string
+{
+    $from = $_SERVER['REMOTE_ADDR'] ?? '';
+    $list = explode(',', $_SERVER['HTTP_X_FORWARDED_FOR'] ?? '');
+    return in_array($from, ['127.0.0.1', '::1'], true) && trim(end($list)) !== '' ? trim(end($list)) : $from;
 }
 function mustBeServerPc(): void { if (!onServerPc()) throw new AppError('Only the server PC in the office can do this'); }
 /** Is the AI (port 5000) or the certificate reader (port 5001) running on this PC? */
@@ -381,10 +431,11 @@ function lookAtCow(string $photo, string $view): ?array
         'view' => strtolower((string) ($r['detected_view'] ?? '')), 'confidence' => (float) $r['confidence'], 'description' => (string) ($r['description'] ?? '')];
 }
 
-/** Coat patches of a side photo, placed on the drawing of the certificate. Empty when none can be found. */
+/** Coat patches and marks of a photo, placed on the drawing of the certificate. Empty when none can be found. */
 function findCoat(string $photo, string $view): ?array
 {
     $r = ai((getenv('COW_AI') ?: 'http://127.0.0.1:5000') . '/api/cow/patches', ['image' => $photo, 'side' => ucfirst($view)]);
+    if ($view === 'front' && isset($r['coat']['base'])) return null; // an AI program from before the update answers with a side
     return is_array($r['coat'] ?? null) ? $r['coat'] : null;
 }
 
@@ -456,7 +507,7 @@ function checkView(array $c): array
     $read = fn (string ...$keys) => array_values(array_filter(array_map(fn ($k) => is_scalar($paper[$k] ?? null) && isRead((string) $paper[$k]) ? (string) $paper[$k] : '', $keys)))[0] ?? '';
     return [
         'left' => $c['approval'] === 'pending' ? partsLeft($c) : [], 'breed' => seenByAi($c, 'breed'), 'gender' => seenByAi($c, 'gender'),
-        'breedDoubt' => breedDoubt($c),
+        'breedDoubt' => breedDoubt($c), 'mixed' => mixedPhotos($c),
         'problems' => array_map(fn ($part, $p) => ['part' => $part, 'why' => $p['why']], array_keys($ai['problems'] ?? []), array_values($ai['problems'] ?? [])),
         'wrongSide' => array_values(array_filter(VIEWS, fn ($v) => ($x = $ai['checks'][$v] ?? null) && (!$x['isCow'] || (in_array($x['view'] ?? '', VIEWS, true) && $x['view'] !== $v)))),
         'paper' => array_filter(['Number' => certificateNo($c), 'Name' => $read('buyer_name', 'owner_name'), 'Address' => $read('buyer_address', 'owner_address'), 'Sex' => $read('animal_sex'), 'Age' => $read('animal_age')]),
@@ -473,7 +524,7 @@ function readyCows(array $me): array
         if (cannotDecide($c, $me)) continue;
         if (partsLeft($c)) { $checking++; continue; }
         $found = array_filter([seenByAi($c, 'breed') ?: $c['cow_breed'], strtolower(seenByAi($c, 'gender') ?: genderOf($c)), certificateNo($c) ? 'certificate ' . certificateNo($c) : '']);
-        $ready[] = ['id' => $c['cow_id'], 'text' => ($found ? ucfirst(implode(', ', $found)) . '.' : 'Look at the photos.') . (isset($doubles[$c['id']]) ? ' It may be registered twice.' : '')];
+        $ready[] = ['id' => $c['cow_id'], 'text' => ($found ? ucfirst(implode(', ', $found)) . '.' : 'Look at the photos.') . (isset($doubles[$c['id']]) ? ' It may be registered twice.' : '') . (mixedPhotos($c) ? ' The photos may show different cows.' : '')];
     }
     return ['ready' => $ready, 'checking' => $checking];
 }
@@ -507,7 +558,7 @@ function checkPart(int $id, string $part, bool $again = false): void
     if (!one('SELECT GET_LOCK(?, 200) AS ok', [$lock])['ok']) throw new AppError('This is being checked now');
     try {
         $c = one('SELECT * FROM cow_registrations WHERE id = ?', [$id]) ?? throw new AppError('Cow not found');
-        if ($part === 'compare') { if ($again || in_array($part, partsToCheck($c), true)) compareWithOthers($c); return; }
+        if ($part === 'compare') { if ($again || in_array($part, partsToCheck($c), true)) compareWithOthers($c); tellDoubles($id); return; }
         $name = basename((string) $c[$paper ? 'document_image' : "{$part}_image"]);
         if ($name === '') throw new AppError('This photo is missing');
         if (!$again && !in_array($part, partsToCheck($c), true)) return;
@@ -523,11 +574,12 @@ function checkPart(int $id, string $part, bool $again = false): void
                 $result = lookAtCow($photo, $part) ?? throw new AppError('The AI could not check this photo');
                 // A photo of the other side would put the patches on the wrong half of the cow.
                 $turned = in_array($result['view'], ['left', 'right'], true) && $result['view'] !== $part;
-                if ($result['isCow'] && !$turned && in_array($part, ['left', 'right'], true)) $coat = findCoat($photo, $part);
+                if ($result['isCow'] && !$turned && in_array($part, ['front', 'left', 'right'], true)) $coat = findCoat($photo, $part);
             }
         } catch (AiOff $e) { throw $e; }
-        catch (AppError $e) { saveCheck($id, $name, $part, null, null, $e->getMessage()); throw $e; }
+        catch (AppError $e) { saveCheck($id, $name, $part, null, null, $e->getMessage()); tellDoubles($id); throw $e; }
         saveCheck($id, $name, $part, $result, $coat);
+        tellDoubles($id);
     } finally { q('SELECT RELEASE_LOCK(?)', [$lock]); }
 }
 
@@ -561,11 +613,66 @@ function saveCheck(int $id, string $name, string $part, ?array $result, ?array $
     });
 }
 
+const TEXT_MOST = 240; // three lines on the certificate
+
+/** What BLIP said about two or more photos. It sometimes sees horns that are not there, so one photo is not enough. */
+function sureOf(array $ai): array
+{
+    $said = [];
+    foreach ($ai['descriptions'] ?? [] as $text) if (is_string($text) && preg_match('/\bcow with (?:a |an )?([^.]+)\./i', $text, $m)) $said[] = strtolower(trim($m[1]));
+    return array_keys(array_filter(array_count_values($said), fn ($times) => $times > 1));
+}
+
+/** The description of one photo, without what is only a guess, and with the marks found in it */
+function photoText(array $ai, string $view): string
+{
+    $text = is_string($ai['descriptions'][$view] ?? null) ? trim(preg_replace(['/^[A-Z]+:\s*/', '/,? and the colou?r of [^.]*/i'], '', trim($ai['descriptions'][$view]))) : '';
+    $sure = sureOf($ai);
+    $text = trim(preg_replace_callback('/\bA cow with (?:a |an )?([^.]+)\.\s*/i', fn ($m) => in_array(strtolower(trim($m[1])), $sure, true) ? $m[0] : '', $text));
+    foreach ($ai['coat'][ucfirst($view)]['marks'] ?? [] as $m) $text .= ($text ? ' ' : '') . "{$m['name']} on the {$m['area']}.";
+    return $text;
+}
+
+/** What the server PC measured in the photos: coat colour, brands, white marks and large patches, then what BLIP said about two or more photos */
+function seenOnCow(array $ai): string
+{
+    $coat = $ai['coat'] ?? [];
+    $sides = array_intersect_key($coat, ['Left' => 1, 'Right' => 1]);
+    if (!$sides) return '';
+    $list = fn (array $words) => count($words) > 1 ? implode(', ', array_slice($words, 0, -1)) . ' and ' . end($words) : (string) reset($words);
+    // [name => [side => [areas]]] as text: "Brand on both sides: thigh."
+    $where = function (string $kind) use ($sides) {
+        $all = [];
+        foreach ($sides as $side => $x) foreach ($x[$kind] ?? [] as $p) {
+            if ($kind === 'patches' && $p['percent'] < 3 && $p['area'] !== 'tail') continue; // hooves and shadows
+            if (!in_array($p['area'], $all[$p['name']][$side] ?? [], true)) $all[$p['name']][$side][] = $p['area'];
+        }
+        $text = [];
+        foreach ($all as $name => $at) {
+            $what = $kind === 'patches' ? "$name patches" : $name;
+            if ($kind === 'patches' && array_unique(array_merge(...array_values($at))) === ['tail']) { $text[] = "$name tail"; continue; }
+            $some = fn (array $areas) => implode(', ', array_slice($areas, 0, 4));
+            $same = count($at) === 2 && !array_diff($at['Left'], $at['Right']) && !array_diff($at['Right'], $at['Left']);
+            $text[] = $same ? "$what on both sides: " . $some($at['Left']) : implode('. ', array_map(fn ($side, $areas) => "$what on the " . strtolower($side) . ' side: ' . $some($areas), array_keys($at), $at));
+        }
+        return $text;
+    };
+    $parts = [ucfirst(strtolower($list(array_values(array_unique(array_column($sides, 'name')))))) . ' coat'];
+    foreach ($where('marks') as $t) $parts[] = $t;
+    foreach ($coat['Front']['marks'] ?? [] as $m) $parts[] = "{$m['name']} on the {$m['area']}";
+    foreach ($where('patches') as $t) $parts[] = $t;
+    foreach (sureOf($ai) as $what) if (!preg_match('/rope|chain|halter/i', $what)) $parts[] = ucfirst($what);
+    $text = '';
+    foreach ($parts as $p) if (mb_strlen($text . $p) + 2 <= TEXT_MOST) $text .= ($text ? ' ' : '') . $p . '.';
+    return $text;
+}
+
 /** One short text for the certificate: what the official confirmed, or what the AI said about the clearest side */
 function descriptionOf(array $c): string
 {
     $ai = aiOf($c);
     if (isset($ai['description'])) return (string) $ai['description'];
+    if ($seen = seenOnCow($ai)) return $seen;
     foreach (['right', 'left', 'front', 'back'] as $v) {
         $text = $ai['descriptions'][$v] ?? '';
         if (is_string($text) && ($text = trim(preg_replace(['/^[A-Z]+:\s*/', "/\s*'\s*s\b/", '/\s+/'], ['', "'s", ' '], trim($text)))) !== '') return mb_strimwidth($text, 0, 160, '…');
@@ -577,7 +684,11 @@ function coatOf(array $c): ?array
 {
     $coat = aiOf($c)['coat'] ?? [];
     if (!$coat) return null;
-    foreach (['Right', 'Left'] as $side) $out[$side] = $coat[$side] ?? ['base' => '#ffffff', 'patches' => []];
+    foreach (['Right', 'Left'] as $side) {
+        $out[$side] = ($coat[$side] ?? ['base' => '#ffffff', 'patches' => []]) + ['marks' => []];
+        // The drawing shows the face too, so a mark on the forehead is on both sides.
+        foreach ($coat['Front']['marks'] ?? [] as $m) $out[$side]['marks'][] = ['d' => $side === 'Left' ? $m['left'] : $m['d']] + $m;
+    }
     return $out;
 }
 
@@ -676,18 +787,20 @@ function duplicatesOf(array $c, ?array $map = null): array
  * Stops a cow that is sent a second time. The photos decide for everyone. The certificate number decides only for the same owner:
  * somebody else with the same paper goes to the office, where an official sees both.
  */
-function refuseSecondTime(array $photos, string $certificate, ?int $ownerId, string $ownerName, bool $official, int $except = 0): void
+function refuseSecondTime(array $photos, string $certificate, ?int $ownerId, string $ownerName, bool $official, int $except = 0, array $sender = []): void
 {
-    $refuse = function (array $o) use ($ownerId, $official) {
+    // sender: who sends it, and the email and phone of an owner without an account. They and the official in charge get the reason.
+    $refuse = function (array $o, string $why) use ($ownerId, $ownerName, $official, $sender) {
+        if ($sender) together(fn () => tellSentAgain($sender['by'], $o, $why, $ownerId, $ownerName, $sender['email'] ?? null, $sender['phone'] ?? null));
         if (!$official && (int) $o['user_id'] !== $ownerId) throw new AppError('These photos are already used in another registration. Take new photos of your cow, or ask the office for help.');
         throw new AppError("This cow is already registered as {$o['cow_id']}. It was not sent again." . ($o['approval'] === 'correction' ? ' Open that cow and correct it.' : ''));
     };
     if ($key = certKey($certificate)) {
         foreach (q("SELECT * FROM cow_registrations WHERE approval <> 'rejected' AND id <> ? AND (user_id = ? OR (user_id IS NULL AND LOWER(owner_name) = LOWER(?)))", [$except, $ownerId, trim($ownerName)]) as $o) {
-            if (in_array($key, certKeys($o), true)) $refuse($o);
+            if (in_array($key, certKeys($o), true)) $refuse($o, "The certificate number is the same ($key)");
         }
     }
-    foreach (compareCow($photos, $except, false) ?? [] as $number => $m) if (count($m['same']) > 1) $refuse(one('SELECT * FROM cow_registrations WHERE cow_id = ?', [$number]));
+    foreach (compareCow($photos, $except, false) ?? [] as $number => $m) if (count($m['same']) > 1) $refuse(one('SELECT * FROM cow_registrations WHERE cow_id = ?', [$number]), 'The same photos were used');
 }
 
 /** An official takes back a cow that was approved twice. The other registration stays. */
@@ -703,16 +816,18 @@ function removeDuplicate(array $me, string $id, string $keep): void
         if (openTransfer($c)) throw new AppError('This cow is being transferred. Finish or cancel the transfer first.');
         q("UPDATE cow_registrations SET approval = 'rejected', decision_reason = ?, decided_by = ?, decided_at = NOW() WHERE id = ?", ["Registered twice. The valid registration is $keep.", $me['id'], $c['id']]);
         q('UPDATE listings SET active = 0 WHERE cow_registration_id = ?', [$c['id']]);
+        logAction($me, 'cow', 'Removed a double registration', $id, ownerOf($c), ['Status' => ['Approved', 'Rejected'], 'Kept' => ['', $keep]]);
+        tellOwner($c, "$id was removed", "This cow was registered twice. The valid registration is $keep. The certificate of $id is no longer valid.");
     });
 }
 
-/** Takes wrong patches off the certificate. ids: for example ['L2'] */
+/** Takes wrong patches and marks off the certificate. ids: for example ['L2'] */
 function removePatches(int $id, array $ids): void
 {
     if (!$ids) return;
     together(function () use ($id, $ids) {
         $ai = aiOf(one('SELECT ai_results FROM cow_registrations WHERE id = ? FOR UPDATE', [$id]));
-        foreach ($ai['coat'] ?? [] as $side => $coat) $ai['coat'][$side]['patches'] = array_values(array_filter($coat['patches'], fn ($p) => !in_array($p['id'], $ids, true)));
+        foreach ($ai['coat'] ?? [] as $side => $coat) foreach (['patches', 'marks'] as $k) $ai['coat'][$side][$k] = array_values(array_filter($coat[$k] ?? [], fn ($p) => !in_array($p['id'], $ids, true)));
         q('UPDATE cow_registrations SET ai_results = ? WHERE id = ?', [json_encode($ai, JSON_UNESCAPED_UNICODE), $id]);
     });
 }
@@ -724,6 +839,23 @@ function breedDoubt(array $c): string
     $seen = array_unique(array_filter(array_column(aiOf($c)['checks'] ?? [], 'breed')));
     if (in_array('Native', $seen, true)) return 'The AI often calls a Brahman "Native". Look at the hump, the ears and the loose skin under the neck, then choose the breed.';
     return count($seen) > 1 ? 'The AI saw ' . implode(' and ', $seen) . ' in different photos. Look at the cow, then choose the breed.' : '';
+}
+/** Why the four photos may show different cows, or ''. It compares the coat colours in the descriptions of the photos. Cows of the same colour cannot be told apart, so an official always looks too. */
+function mixedPhotos(array $c): string
+{
+    $coats = [];
+    foreach (aiOf($c)['descriptions'] ?? [] as $view => $text) {
+        if (!is_string($text)) continue;
+        $has = fn (string $words) => (bool) preg_match("/\\b($words)\\b/i", $text);
+        $coat = array_keys(array_filter(['black' => $has('black'), 'brown' => $has('brown|red|tan'), 'white' => $has('white|gr[ae]y')]));
+        if ($coat) $coats[$view] = implode(' and ', $coat);
+    }
+    foreach ($coats as $a => $one) foreach ($coats as $b => $two) {
+        // Brown can look black in the shade, and one side of a brown and white cow can be all brown or all white.
+        if (in_array([$one, $two], [['white', 'black'], ['white', 'black and white'], ['white', 'brown'], ['brown', 'black and white'], ['brown and white', 'black and white']], true))
+            return "The AI sees a $one cow in the $a photo, but a $two cow in the $b photo.";
+    }
+    return '';
 }
 function seenByAi(array $c, string $what): string
 {

@@ -6,6 +6,7 @@ import ctypes
 import datetime
 import os
 import re
+import smtplib
 import socket
 import subprocess
 import threading
@@ -106,7 +107,7 @@ class Services:
         self.website = Service("Website", "The pages and the phone app", [XAMPP / "apache/bin/httpd.exe"], XAMPP, 80)
         self.cow_ai = Service("Cow AI", "Identifies and describes cows", ai + ["app_cow.py"], ROOT, 5000, patience=240)
         self.reader = Service("Certificate reader", "Reads the certificate photo", ai + ["app_scan.py"], ROOT, 5001, patience=120)
-        self.checker = Service("Automatic check", "Checks new cows and finds doubles", [XAMPP / "php/php.exe", "worker.php"], ROOT, script="worker.php")
+        self.checker = Service("Automatic check", "Checks new cows, finds doubles and sends emails", [XAMPP / "php/php.exe", "worker.php"], ROOT, script="worker.php")
         self.all = [self.database, self.website, self.cow_ai, self.reader, self.checker]
         self.job = Job()
         self.lock = threading.RLock()
@@ -249,11 +250,25 @@ def try_key(key):
     return None
 
 
-def save_key(key):
+def try_gmail(address, password):
+    """Logs in to Gmail without sending anything. Answers None when it works, or the reason in plain words."""
+    try:
+        with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=15) as mail:
+            mail.login(address, password)
+    except smtplib.SMTPAuthenticationError:
+        return "Gmail did not accept it. Use a 16-letter App Password, not the normal password of the account."
+    except (OSError, smtplib.SMTPException):
+        return "Gmail could not be reached. Check the internet connection."
+    return None
+
+
+def save_settings(**values):
+    """Writes these lines in the .env file and keeps all others"""
     text = ENV.read_text("utf-8-sig") if ENV.is_file() else "GEMINI_API_KEY=\nGEMINI_API_KEY_BACKUP=\nGEMINI_MODEL=gemini-3.5-flash-lite\n"
-    text, changed = re.subn(r"^GEMINI_API_KEY[ \t]*=.*$", lambda _: "GEMINI_API_KEY=" + key, text, count=1, flags=re.M)
-    if not changed:
-        text += f"\nGEMINI_API_KEY={key}\n"
+    for name, value in values.items():
+        text, changed = re.subn(rf"^{name}[ \t]*=.*$", lambda _: f"{name}={value}", text, count=1, flags=re.M)
+        if not changed:
+            text = text.rstrip("\n") + f"\n{name}={value}\n"
     new = ENV.with_name(".env.new")
     new.write_text(text, "utf-8")
     os.replace(new, ENV)

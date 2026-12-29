@@ -1185,6 +1185,7 @@ class CowAIEngine:
                     caption = self.models['processor'].decode(out[0], skip_special_tokens=True).strip()
                     # Keep the cow, leave out the background
                     caption = re.split(r"\s+(?:is\s+)?(?:standing|walking|laying|lying|grazing|in front of|in a|in the|on a|on the|on top)\b", caption)[0].strip(" ,.")
+                    caption = re.split(r"\s*,?\s*\band the colou?r\b", caption)[0]
                     # Leave out what is not about the cow, and a colour sentence without a colour
                     useful = not re.search(r"\b(?:words?|text|camera|image|picture|photo|screen|mouth|tag|shown)\b", caption)
                     if "color" in start:

@@ -5,6 +5,13 @@
     <p>Manage your profile information and security settings</p>
 </div>
 
+<?php if($connected): // on phones the bottom menu has no room for these ?>
+<div class="account-links">
+    <a class="btn btn-secondary" href="dashboard.php?section=history"><i class="fas fa-history"></i> Action history</a>
+    <?php if($is_team): ?><a class="btn btn-secondary" href="dashboard.php?section=messages"><i class="fas fa-envelope"></i> Messages to owners</a><?php endif; ?>
+</div>
+<?php endif; ?>
+
 <div class="account-container">
     <!-- Profile Information Card -->
     <div class="account-card">
@@ -50,6 +57,8 @@
                 <label class="form-label">Email Address</label>
                 <input type="email" class="form-control" name="email" value="<?php echo htmlspecialchars($user['email']); ?>" required>
             </div>
+            <?php if($connected) addressFields((string) $user['place_code'], (string) $user['street']); ?>
+            <?php if($connected && $user['place'] && !$user['place_code']): ?><p class="note">Your address before: <?php echo h($user['place']); ?></p><?php endif; ?>
             <div class="form-group">
                 <label class="form-label">User Type</label>
                 <input type="text" class="form-control" value="<?php echo $type_name; ?>" disabled>

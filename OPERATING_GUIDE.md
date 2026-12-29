@@ -13,6 +13,7 @@ This guide replaces the older `.md` files in this folder (SETUP, TROUBLESHOOTING
 7. [Back up and restore](#7-back-up-and-restore)
 8. [Problems and solutions](#8-problems-and-solutions)
 9. [Set up a new server PC](#9-set-up-a-new-server-pc)
+10. [Messages to owners and action history](#10-messages-to-owners-and-action-history)
 
 ---
 
@@ -51,8 +52,8 @@ The XAMPP Control Panel is not needed. If someone started Apache or MySQL there,
 When someone sends a cow, the server PC does this without any button:
 
 1. Identifies the breed, sex and side in the four photos.
-2. Writes a short description.
-3. Finds the coat patches in the left and right photos and marks them on the certificate drawing.
+2. Writes the description: coat colour, brands, white marks, large patches and tail. It uses what it measures in the photos. A feature such as horns is written only when it is seen in two or more photos.
+3. Finds the coat patches and brands in the left and right photos, and a white mark on the forehead in the front photo. It draws them on the certificate drawing at the same place and with the same shape.
 4. Reads the certificate: number, name, address, sex, age and date.
 5. Compares the cow with all other cows, to find one that is registered twice.
 
@@ -61,6 +62,13 @@ One cow takes about one minute. If a part fails, it is tried three times: at onc
 The AI can be wrong. A Market Official must always compare the result with the photos and the paper.
 
 **Every photo** first asks: **Use camera** or **Upload a photo**.
+
+**Cow photos are checked before they are sent**, in the app and on the website, also without internet:
+
+- No cow in the photo: it is refused. Add another photo.
+- It shows another side: it is refused. The person can go back or try another photo. For the front and back, stand straight in front of or behind the cow, with only one cow in the photo.
+- It looks like another cow than the photos already added: it is refused. All four photos must be of one cow. If the first photo was the wrong one, press **Remove all photos** and start again.
+- A cow shown on a phone or computer screen can be refused. Use a real photo or upload the picture itself.
 
 ---
 
@@ -80,12 +88,15 @@ The **Approve** button works after the server PC finished its check. If a part f
 2. Look at the photos, the certificate and the **Server PC check** box.
 3. Read the yellow warnings. They appear when the AI sees another breed or sex than what was written.
    **Always check the breed yourself.** The AI often calls a Brahman "Native". Look at the hump, the ears and the loose skin under the neck.
+   **Always check that the four photos show the same cow.** The system only sees clearly different coats, for example white and black-and-white. It cannot tell two cows of the same colour apart. If it warns **Are these photos of one cow?**, compare them, then tick that they show the same cow, or press **Needs correction**.
 4. Correct the **Breed**, **Gender** and **Description on the certificate** if needed.
-5. Press **Approve**, **Needs correction** or **Reject**. The last two need a reason.
+5. If the page says **No email or mobile number**, add a contact of the owner. Without it you cannot decide, because nobody could tell the owner.
+6. Press **Approve**, **Needs correction** or **Reject**. The last two need a reason. The owner gets the decision and the reason. See part 10.
 
 After approval the certificate shows the description and the coat patches.
 
-- **A wrong patch** (a shadow or dirt): open the cow in the app, open **Form 53 marks**, remove the patch, then **Save**.
+- **A missing mark:** the AI can miss a faint brand, and it does not look for brands on a cow with many patches, such as a Holstein. It does not find scars, cowlicks or slit ears. Open the cow in the app, open **Form 53 marks**, draw it, then **Save**. The AI does not read the letters of a brand. Write them in the description, for example "Brand B7".
+- **A wrong patch or mark** (a shadow or dirt): open the cow in the app, open **Form 53 marks**, remove the patch, then **Save**.
 - **Brand, scar, cowlick, slit ear:** the AI does not find these. Draw them on the same page.
 
 ---
@@ -124,17 +135,7 @@ The system uses **one** outside service: **Google Gemini**, to read certificates
 
 - Never send the key by chat or email, and never write it in another file.
 - The key is in the file `.env` in the project folder. Never send that file or put it in a ZIP or on GitHub. Git already skips it.
-- **For the technician: block the file in the browser before other people use the website.**
-  1. In `C:\xampp\htdocs\incowgnito`, open the file `.htaccess` with Notepad, or create it (Save as type: All files).
-  2. Add these lines and save:
-
-     ```
-     <Files ".env">
-         Require all denied
-     </Files>
-     ```
-
-  3. Open <http://localhost/incowgnito/.env>. It must say **Forbidden**. If you can read the key, it is not blocked yet.
+- The browser cannot open this file. The `.htaccess` file in the main folder allows only the pages that the website and the app need. **A new page in the main folder must be added to the list in `.htaccess`.**
 
 ### If someone saw a key
 
@@ -155,7 +156,7 @@ For the technician: `.env` can also have a second key in `GEMINI_API_KEY_BACKUP`
 
 ### Install the app on an Android phone
 
-1. Connect the phone to the same Wi-Fi as the server PC.
+1. Connect the phone to the internet. If the system is not online, use the same Wi-Fi as the server PC.
 2. On the server PC open the website and press **Download the app**. Scan the code on that page with the phone.
 3. On the phone press **Download the app** and open the file. If the phone asks, allow the browser to install apps.
 4. Press **Connect the app**, then **Connect**. This is needed only once.
@@ -163,7 +164,15 @@ For the technician: `.env` can also have a second key in `GEMINI_API_KEY_BACKUP`
 
 If the page does not open on the phone, allow **Apache HTTP Server** in Windows Firewall for private networks. iPhones use the app in the browser: `http://(server address)/incowgnito/app/`.
 
-When a newer version is ready, the app shows **Update the app** under Account.
+### Update the app
+
+Open **Account**, then **App updates**.
+
+- **Automatic update on:** the phone gets each new version by itself while the app is closed. The first time, the phone asks to allow InCOWgnito to install apps. Allow it and go back. On Android 12 to 15 it installs without asking. On other phones a notification asks you to press **Install**.
+- **Automatic update off:** the phone gets a notification and the app shows a reminder, once a day, until you press **Update now**.
+- The phone must be logged in and online. Android decides when it checks, so the update can take a while after the app is closed. The download is about 14 MB.
+- Phones with a version older than 26122929 must install this version once from the download page.
+- Use only files made by `mobile-app/android/build.py` with the same signing key. Phones refuse other files.
 
 ### Camera guide
 
@@ -180,13 +189,25 @@ Phones outside the office Wi-Fi cannot reach the server. For that, the system mu
 | Who scans it | What opens |
 |---|---|
 | The owner, logged in | The certificate |
-| The owner, not logged in | The check page. **This is my cow** asks for the log-in, then opens the certificate |
-| Someone else | The check page, with a partly hidden name, for example JU*N D. |
-| A Market Official, logged in | The check page with the full name |
+| The owner, not logged in | The check page. **I have an account** asks for the log-in, then opens the certificate |
+| The owner, without an account | The check page. **Print the certificate with a PIN** opens the certificate one time |
+| Someone else | The check page: registered, verified, status, purpose, and where and when. No name, photos or certificate |
+| A Market Official, logged in | The check page with the full name and the photos |
+
+Typing the reference number shows the same as scanning the QR code.
+
+### PIN for an owner without an account
+
+- The PIN prints the certificate **one time**. It stops working when the certificate opens, not when the paper comes out. Prepare the printer first.
+- The app makes a PIN for each registration sent with it. For a registration made on the website, or when the PIN was used, forgotten or lost, open the cow and choose **Make a PIN** or **Receipt and PIN**, then **Make new PIN**. Check the ID of the owner first.
+- Five wrong tries lock the PIN for 15 minutes. The owner gets an email when the PIN is used, if an email address is given.
+- The system cannot stop somebody from copying the paper or a saved PDF. The QR code always shows the current record.
 
 ---
 
 ## 6. Accounts
+
+Nobody chooses a role at log-in. The system knows it from the account.
 
 - **Farmer / Livestock Owner:** registers on the website or in the app.
 - **Market Official:** another official adds or approves them under **Accounts**. Field Staff use this same role.
@@ -195,6 +216,15 @@ Phones outside the office Wi-Fi cannot reach the server. For that, the system mu
 An official can approve a cow that they registered, but not a cow that they own. If officials own cows, keep at least two officials.
 
 ---
+
+### Permanent address and the Cattle map
+
+- Each new account must choose a province, a city or municipality, and a barangay. The house number, street or purok is optional. An official also chooses them when registering a cow for a farmer without an account.
+- Older accounts add their address under **Account**. The Home or Overview page reminds them.
+- Officials open **Cattle map** in the menu, or **Registry** then **Cattle map** in the app. The map shows **Padre Garcia** only. Choose a barangay to see its cows. A darker colour means more cows.
+- The map shows the barangay where the owner lives. It does not show the house or the place of the cow. Cows of owners who live in another town are listed under **Owners outside Padre Garcia**, and cows without a barangay under **Not on the map yet**.
+- To use another municipality of Batangas, change `TOWN` and `TOWN_NAME` in `mobile-app/src/screens/CowMap.jsx` and build the app again.
+- Farmers cannot open the map or see the address of another owner.
 
 ## 7. Back up and restore
 
@@ -237,7 +267,11 @@ The file has private information. Keep it in a locked place. The Gemini key is n
 | The window says **Something needs attention** | Press **Stop**, then **Start**. If it stays, restart the PC. If it still stays, call your technician. The reason is in the folder `%LOCALAPPDATA%\InCOWgnito`, one text file for each part. |
 | **Another program is using the website address** | Close that program (for example another web server), then press **Stop** and **Start**. |
 | **This cow is already registered as ...** | It is a double. See "The same cow registered twice" in part 3. |
+| **This looks like another cow** | Use a photo of the same cow, in daylight and without other cows in the photo. If the first photo was wrong, press **Remove all photos**. |
 | **The automatic check is not finished** | Wait a minute, then approve. |
+| **Emails are not sent yet** | Press **Gmail** in the InCOWgnito window. See part 10. |
+| **Gmail did not accept it** | Use the 16-letter App Password, not the normal password. If the Google password was changed, make a new App Password. |
+| An owner did not get the email | Ask the owner to look in Spam. Open **Messages to owners** to see if it was sent, and check the address. |
 
 ---
 
@@ -254,8 +288,52 @@ py -3.11 -m venv venv
 venv\Scripts\python.exe -m pip install flask==3.1.2 flask-cors==6.0.2 google-generativeai==0.8.6 numpy==1.26.4 opencv-python==4.8.1.78 pillow==12.1.1 python-dotenv==1.2.4 reportlab==4.4.9 torch==2.5.1 transformers==5.1.0 ultralytics==8.4.14
 ```
 
-4. Start Apache and MySQL. Create an empty database named `new_thesis_db` in phpMyAdmin, then restore your backup (part 7).
+4. Start Apache and MySQL. Create an empty database named `new_thesis_db` in phpMyAdmin, then restore your backup (part 7). Then run `C:\xampp\php\php.exe database\migrate.php` once. Run it again after each update of the project files. It keeps all records.
 5. Block `.env` in the browser (part 4). The key itself is saved later with the **Gemini key** button.
 6. Double-click `start_apis.bat` in the project folder. It opens the InCOWgnito window and puts the icon on the desktop. The first start needs internet, because the description model is downloaded once.
 
 To change the app itself, see `mobile-app/README.md`.
+
+## 10. Messages to owners and action history
+
+### Set up Gmail (once)
+
+Use a Gmail account of the office, not a personal one. Owners see this address.
+
+1. In that Google account turn on **2-Step Verification**.
+2. In the InCOWgnito window press **Gmail**, then **Get a password**. Google makes a 16-letter **App Password**.
+3. Write the Gmail address and the App Password in the window and save. The window logs in to Gmail first, and saves only when it works.
+
+Emails that were waiting are sent then. An email that cannot be sent is tried again for 7 days. Never send the App Password by chat. It is in the `.env` file, like the Gemini key. If someone saw it, delete it in the Google account and make a new one.
+
+### How the owner is told
+
+| The owner has | What happens |
+|---|---|
+| An account | A notification in the app and on the website, and an email |
+| No account, but an email address | An email |
+| Only a mobile number | An official sends the text or calls |
+
+**The system does not send text messages by itself.** That needs a paid service. Open **Messages to owners**, send the ready text from your phone or call the owner, then press **Mark as told**.
+
+**The owner did not get the email:** open **Messages to owners**. **Sent** means that Gmail took the email. The owner should then look in **Spam** and **All Mail**, search for "InCOWgnito", and press **Report not spam**. The decision is always in the owner's account too, under **Notifications**.
+
+**The cow is already registered:** the owner gets the reason, and the official in charge is told.
+
+### Action history
+
+**Action history** shows the decisions on registrations: **Approved**, **Rejected** or **Sent back for correction**, with the cow, the date, the reason and who decided. Officials see all decisions and can search by cow, owner, official or date. Farmers see the decisions on their own cows.
+
+Other actions, such as log-ins, registrations and transfers, are not shown. The system still keeps them in the database table `action_log`, in case the office needs to check something.
+
+Nobody can change or delete these lines in the system. For decisions before 29 December 2026, only the last one of each cow is there.
+
+---
+
+## Online address (Tailscale)
+
+- Address: <https://incowgnitov2.tail692dfc.ts.net/incowgnito/>. It works on any internet connection while the server PC is on, awake and online, and InCOWgnito is running.
+- It comes back by itself after a restart. Do not log out of Tailscale and do not rename the PC in Tailscale, because the printed QR codes use this address.
+- To take the website offline: open PowerShell and run `tailscale funnel --https=443 off`.
+- If the address ever changes, change `PUBLIC_URL` in the `.htaccess` file.
+- The approval on the server PC still uses <http://localhost/incowgnito/>. The AI pages do not open through the online address.

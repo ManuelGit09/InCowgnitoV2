@@ -8,6 +8,7 @@ import { ListRow, Notice } from '../components/Cards.jsx'
 import { ChipPicker, Empty, Sheet, StatusChip } from '../components/Extra.jsx'
 import { useToast } from '../components/Toast.jsx'
 import { phone } from '../phone.js'
+import { useWebsite } from '../components/Website.jsx'
 import { useStore } from '../store.jsx'
 
 const quote = (v) => {
@@ -43,42 +44,10 @@ export function Registry() {
         <FilterChip label="All breeds" options={['Brahman', 'Holstein', 'Native']} value={breed} onChange={setBreed} />
         <FilterChip label="All statuses" options={['Active', 'Inactive', 'Pending review', 'Needs correction', 'Rejected']} value={status} onChange={setStatus} />
       </div>
-      <ButtonRow><Button variant="soft" icon="pin" to="/registry/map">Cows by place</Button><Button variant="soft" icon="download" onClick={save}>Export CSV</Button></ButtonRow>
+      <ButtonRow><Button variant="soft" icon="pin" to="/registry/map">Cattle map</Button><Button variant="soft" icon="download" onClick={save}>Export CSV</Button></ButtonRow>
       <SectionTitle aside={<span className="type-small font-semibold text-maroon">{shown.length} shown</span>}>Cows</SectionTitle>
       {shown.map((c) => <ListRow key={c.id} icon="cow" title={c.id} to={`/cows/${c.id}`}>{c.owner} · {c.status}</ListRow>)}
       {!shown.length && <Empty icon="search" title="No cows match" />}
-    </Screen>
-  )
-}
-
-const byPlace = (cows) => {
-  const groups = {}
-  for (const c of cows) if (!c.sync) (groups[c.place?.trim() || 'No address given'] ??= []).push(c)
-  return groups
-}
-
-/** Cows grouped by the address given at registration. The records hold no exact location. */
-export function CowMap() {
-  const { cows } = useStore()
-  const [picked, setPicked] = useState(null)
-  const groups = Object.entries(byPlace(cows)).sort((a, b) => b[1].length - a[1].length)
-  const [place, list] = groups.find(([p]) => p === picked) ?? groups[0] ?? ['', []]
-  const most = groups[0]?.[1].length ?? 1
-  return (
-    <Screen nav="registry" wide>
-      <TopBar label="Registry" to="/registry" />
-      <Heading eyebrow="All registered cattle" title="Cows by place">Tap a place to see its cows.</Heading>
-      <div className="flex shrink-0 flex-col gap-8">
-        {groups.map(([p, inside]) => (
-          <button key={p} type="button" aria-pressed={p === place} onClick={() => setPicked(p)} className={`flex min-h-56 flex-col justify-center gap-7 rounded-13 px-13 text-left ${p === place ? 'bg-blush outline-active' : 'bg-white outline-card'}`}>
-            <span className="type-strong flex justify-between gap-10"><span className="min-w-0 truncate">{p}</span><span className="text-maroon">{inside.length}</span></span>
-            <span className="h-6 rounded-full bg-maroon" style={{ width: `${(inside.length / most) * 100}%` }} />
-          </button>
-        ))}
-      </div>
-      {place && <SectionTitle>{place}</SectionTitle>}
-      {list.map((c) => <ListRow key={c.id} icon="pin" title={c.id} to={`/cows/${c.id}`}>{c.owner} · {c.breed || 'Breed to be checked'}</ListRow>)}
-      {!groups.length && <Empty icon="pin" title="No cows yet" />}
     </Screen>
   )
 }
@@ -189,6 +158,7 @@ export function WhoseCow() {
 /** A farmer asks to link a cow that an official registered for them */
 export function ClaimCow() {
   const { act } = useStore()
+  const web = useWebsite()
   const toast = useToast()
   const [id, setId] = useState('')
   const [sent, setSent] = useState(false)
@@ -198,7 +168,7 @@ export function ClaimCow() {
     if (await act('claim', { id: ref })) setSent(true)
   }
   return (
-    <Screen actions={sent ? <Button to="/home" icon="arrow">Back to Home</Button> : <Button icon="arrow" onClick={send}>Send request</Button>}>
+    <Screen actions={sent ? <Button to={web ? '/cows' : '/home'} icon="arrow">{web ? 'Go to My Cows' : 'Back to Home'}</Button> : <Button icon="arrow" onClick={send}>Send request</Button>}>
       <TopBar label="Account" to="/account" />
       <Heading eyebrow="Receipt" title={sent ? 'Request sent' : 'Add a cow'}>{sent ? 'Show your receipt and ID to a Market Official to finish.' : 'Did an official register a cow for you? Enter the number on your receipt.'}</Heading>
       {sent

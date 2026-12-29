@@ -7,10 +7,13 @@ import os
 import cv2
 import numpy as np
 
+from cow_marks import find_brands, find_face_mark, WIDE
+
 W, H = 800, 573
 COW = 19                 # "cow" in the YOLO segmentation model
 SMALLEST = 0.012         # patches below 1.2% of the side are left out
 MOST = 14
+FOREHEAD = (645, 82)     # on the right drawing
 HERE = os.path.dirname(os.path.abspath(__file__))
 BODY = cv2.imread(os.path.join(HERE, "assets", "cow-body.png"), cv2.IMREAD_GRAYSCALE).reshape(H, W)
 
@@ -51,7 +54,7 @@ def colour_name(lab):
     """Plain name of a coat colour. lab: OpenCV Lab, 0-255."""
     light, a, b = lab[0] / 2.55, lab[1] - 128, lab[2] - 128
     if np.hypot(a, b) < 11:
-        return "Black" if light < 30 else "Dark grey" if light < 48 else "Grey" if light < 66 else "White"
+        return "Black" if light < 30 else "Dark grey" if light < 48 else "Grey" if light < 56 else "Light grey" if light < 70 else "White"
     if light < 24:
         return "Black"
     if light < 42:
@@ -78,6 +81,8 @@ def hex_of(lab):
 def area_name(x, y, side):
     """Same body parts as bodyPart() in the app"""
     x, y = (x if side == "Right" else W - x) / W, y / H
+    if y > 0.62 and 0.22 < x < 0.52 and y < 0.7:
+        return "belly"
     if y > 0.62:
         return "hind leg" if x < 0.3 else "front leg"
     if x > 0.72:
@@ -91,20 +96,52 @@ def area_name(x, y, side):
     return "back" if y < 0.22 else "belly" if y > 0.5 else "side of the body"
 
 
-def path_of(contours):
+def path_of(contours, exact=1.6):
     parts = []
     for c in contours:
-        c = cv2.approxPolyDP(c, 1.6, True).reshape(-1, 2)
+        c = cv2.approxPolyDP(c, exact, True).reshape(-1, 2)
         if len(c) > 2:
             parts.append("M" + "L".join(f"{x} {y}" for x, y in c) + "Z")
     return "".join(parts)
 
 
-def find_patches(model, image, side):
-    """{'base', 'name', 'patches': [{id, name, area, percent, color, d}]} or None when there is no cow"""
+def brands_on_drawing(image, mask, side):
+    """The lines of each brand, at the same place on the drawing as on the cow"""
+    by, bx = np.nonzero(BODY)
+    left, right = (bx.min(), bx.max()) if side == "Right" else (W - 1 - bx.max(), W - 1 - bx.min())
+    marks = []
+    for b in find_brands(image, mask, side):
+        shape = cv2.resize(cv2.dilate(b["shape"], np.ones((3, 3), np.uint8)) * 255, (right - left + 1, by.max() - by.min() + 1), interpolation=cv2.INTER_AREA)
+        lines, _ = cv2.findContours((shape > 110).astype(np.uint8), cv2.RETR_CCOMP, cv2.CHAIN_APPROX_SIMPLE)
+        lines = [c + np.array([[left, by.min()]]) for c in lines]
+        area = area_name(left + b["x"] * (right - left), by.min() + b["y"] * (by.max() - by.min()), side)
+        marks.append({"id": f"{side[0]}M{len(marks) + 1}", "name": "Brand", "area": area, "color": "#7a1020", "d": path_of(lines, 0.7)})
+    return marks
+
+
+def find_face(model, image):
+    """The white mark on the forehead of a front photo, for both drawings. The drawing shows the face from the front."""
+    image = smaller(image)
+    mask = cow_mask(model, image)
+    shape = None if mask is None else find_face_mark(image, mask)
+    if shape is None:
+        return None
+    k = min(300 / WIDE, 70 / shape.shape[1], 60 / shape.shape[0])
+    shape = cv2.resize(shape * 255, None, fx=k, fy=k, interpolation=cv2.INTER_AREA)
+    lines, _ = cv2.findContours((shape > 110).astype(np.uint8), cv2.RETR_CCOMP, cv2.CHAIN_APPROX_SIMPLE)
+    at = lambda x: path_of([c + np.array([[x - shape.shape[1] // 2, FOREHEAD[1] - shape.shape[0] // 2]]) for c in lines], 0.7)
+    d = at(FOREHEAD[0])
+    return {"patches": [], "marks": [{"id": "F1", "name": "White mark", "area": "forehead", "color": "#ffffff", "d": d, "left": at(W - FOREHEAD[0])}]} if d else None
+
+
+def smaller(image):
     long = max(image.shape[:2])
-    if long > 1280:
-        image = cv2.resize(image, None, fx=1280 / long, fy=1280 / long, interpolation=cv2.INTER_AREA)
+    return cv2.resize(image, None, fx=1280 / long, fy=1280 / long, interpolation=cv2.INTER_AREA) if long > 1280 else image
+
+
+def find_patches(model, image, side):
+    """{'base', 'name', 'patches': [{id, name, area, percent, color, d}], 'marks': brands} or None when there is no cow"""
+    image = smaller(image)
     mask = cow_mask(model, image)
     if mask is None:
         return None
@@ -129,7 +166,7 @@ def find_patches(model, image, side):
     groups.sort(key=lambda g: -sizes[g].sum())
     colour = lambda g: np.average(centres[g], axis=0, weights=sizes[g])
     base = colour(groups[0])
-    result = {"base": hex_of(base), "name": colour_name(base), "patches": []}
+    result = {"base": hex_of(base), "name": colour_name(base), "patches": [], "marks": brands_on_drawing(image, mask, side)}
 
     which = np.full((H, W), 255, np.uint8)
     which[body > 0] = labels.ravel()
@@ -147,6 +184,9 @@ def find_patches(model, image, side):
             outer, _ = cv2.findContours(one, cv2.RETR_CCOMP, cv2.CHAIN_APPROX_SIMPLE)
             tone = np.median(lab[one > 0], axis=0)
             place = area_name(*middle[n], side)
+            from_tail = middle[n][0] if side == "Right" else W - middle[n][0]
+            if from_tail < 0.08 * W and stats[n, cv2.CC_STAT_HEIGHT] > 2.5 * stats[n, cv2.CC_STAT_WIDTH]:
+                place = "tail"
             if place == "belly" and share < 0.04 and 0 < (base[0] - tone[0]) / 2.55 < 45:
                 continue  # the shadow under the cow
             result["patches"].append({"name": colour_name(tone), "area": place, "percent": round(share * 100, 1),

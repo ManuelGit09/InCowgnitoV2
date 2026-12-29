@@ -26,7 +26,7 @@
                 <div class="footer-section">
                     <h3>Contact Info</h3>
                     <p><i class="fas fa-map-marker-alt"></i> Garcia - Rosario - San Juan - Candelaria Rd, Padre Garcia, 4224 Batangas</p>
-                    <p><i class="fas fa-envelope"></i> incowgnito@gmail.com</p>
+                    <p><i class="fas fa-envelope"></i> incowgnitov2@gmail.com</p>
                     <p><i class="fas fa-clock"></i> Always Open Monday-Sunday</p>
                 </div>
             </div>

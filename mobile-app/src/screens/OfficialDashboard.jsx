@@ -82,7 +82,7 @@ function MonthlyChart({ monthly }) {
 }
 
 export default function OfficialDashboard() {
-  const { me, cows: all, ready, transfers, users, reports, verifiedThisWeek, online, waiting, lastSync, syncNow, logout } = useStore()
+  const { me, cows: all, ready, transfers, users, reports, verifiedThisWeek, online, waiting, lastSync, syncNow, logout, unread, messages } = useStore()
   const cows = all.filter((c) => !c.sync)
   const late = (x) => Date.now() - x.at > TWO_DAYS
   const pending = cows.filter((c) => c.status === 'Pending review')
@@ -98,6 +98,9 @@ export default function OfficialDashboard() {
   ]
   const alerts = [
     { title: 'Ready to approve', detail: ready.length === 1 ? resultOf(ready[0]) : 'Checked by the server PC', count: ready.length, to: ready.length === 1 ? `/reviews/${ready[0].id}` : '/reviews' },
+    { title: 'Add your permanent address', detail: 'Choose your barangay', count: me.placeCode ? 0 : 1, to: '/account/edit' },
+    { title: 'Notifications', detail: 'Not read yet', count: unread, to: '/notices' },
+    { title: 'Owners to text or call', detail: 'They have no email', count: messages.filter((m) => m.status === 'todo').length, to: '/messages' },
     { title: 'Overdue registrations', detail: 'Pending more than 48 hours', count: pending.filter(late).length, to: '/reviews' },
     { title: 'Pending transfers', detail: 'Accepted by the buyer, waiting for you', count: moving.length, to: '/transfers' },
     { title: 'Accounts for approval', detail: 'New Market Officials', count: users.filter((u) => u.status === 'For approval').length, to: '/users' },
@@ -212,6 +215,7 @@ export default function OfficialDashboard() {
             ))}
           </ul>
           {!activity.length && <Sub className="mt-9">No decisions yet.</Sub>}
+          <Link to="/history" className="touch mt-9 flex h-44 items-center gap-11 text-[12px] font-semibold text-official">Open the action history<Icon name="chevronRight" size={18} /></Link>
         </Card>
 
         <Card>

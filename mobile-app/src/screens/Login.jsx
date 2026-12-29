@@ -8,23 +8,6 @@ import Icon from '../components/Icon.jsx'
 import { Logo } from '../components/Logo.jsx'
 import { StatusBar } from '../components/Screen.jsx'
 
-function AccountType({ icon, selected, onSelect, small, children }) {
-  return (
-    <button type="button" role="radio" aria-checked={selected} onClick={onSelect}
-      className={`touch relative flex h-45 items-center rounded-14 text-left font-medium ${small ? 'text-[10.6px] leading-13' : 'text-[11px] leading-13'} ${selected
-        ? 'bg-linear-to-b from-[#76172e] to-[#69182d] text-[#fff9fb] shadow-[0_2px_5px_rgb(118,19,45,0.2)]'
-        : 'bg-[#fcf4f6] text-login-ink shadow-[inset_0_0_0_1.2px_#e9cbd3,0_1px_4px_rgb(118,19,45,0.08)]'}`}>
-      <Icon name={icon} size={selected ? 21 : 20.7} box={small ? 46 : selected ? 37.5 : 45} className={`pl-5 ${selected ? '' : 'text-maroon'}`} />
-      <span className="whitespace-nowrap">{children}</span>
-      {selected && (
-        <span className={`absolute ${small ? 'right-12' : 'right-13.5'}`}>
-          <Icon name="tick" />
-        </span>
-      )}
-    </button>
-  )
-}
-
 const LoginField = ({ icon, children, ...props }) => (
   <div className="flex h-42 items-center rounded-14 bg-[#fcf8f9] shadow-[inset_0_0_0_1px_#e8d8dd,0_1px_4px_rgb(118,19,45,0.06)] focus-within:shadow-[inset_0_0_0_1px_var(--color-maroon-soft)]">
     <Icon name={icon} size={19.5} box={49.4} className="text-maroon-soft" />
@@ -37,7 +20,6 @@ export default function Login() {
   const navigate = useNavigate()
   const toast = useToast()
   const { login, me } = useStore()
-  const [type, setType] = useState('farmer')
   const [shown, setShown] = useState(false)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -48,9 +30,8 @@ export default function Login() {
     if (!email.trim() || !password) return toast('Enter your email and password')
     setBusy(true)
     try {
+      // The server knows the account type, so nobody has to choose it.
       const user = await login(email, password)
-      // The server knows the real account type. The buttons are only a guide.
-      if (user.role !== type) toast(`Logged in as ${user.type}`)
       navigate(homeOf(user.role), { replace: true })
     } catch (error) {
       toast(error.message)
@@ -82,12 +63,6 @@ export default function Login() {
             <p className="flex items-center gap-8 text-[14px] leading-17 font-bold text-login"><span className="h-16 w-5 rounded-2 bg-login" />Welcome Back</p>
             <h1 className="mt-0.5 text-[34px] leading-41 font-extrabold tracking-[-0.03em]">Log in</h1>
             <p className="max-w-265 text-[12.7px] leading-17 font-medium text-login-muted">Manage your cattle and ownership records in one place.</p>
-            <p className="mt-13 flex items-center text-[11.8px] leading-14 font-bold"><Icon name="users" box={17} className="mr-6 text-login" />Account Type</p>
-          </div>
-
-          <div role="radiogroup" aria-label="Account type" className="mx-1 mt-7 grid grid-cols-[167fr_149fr] gap-10 max-[345px]:grid-cols-1">
-            <AccountType icon="farmer" small selected={type === 'farmer'} onSelect={() => setType('farmer')}>Farmer /<br />Livestock Owner</AccountType>
-            <AccountType icon="shield" selected={type === 'official'} onSelect={() => setType('official')}>Market Official</AccountType>
           </div>
 
           <div className="mx-1 mt-20 flex flex-col gap-11">

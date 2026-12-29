@@ -7,6 +7,7 @@ import Icon from '../components/Icon.jsx'
 import { Field, SearchField, SelectField } from '../components/Field.jsx'
 import { InfoCard, ListRow, Notice } from '../components/Cards.jsx'
 import { ChipPicker, Empty, Sheet, StatusChip } from '../components/Extra.jsx'
+import { OwnerContact } from './Notices.jsx'
 import { useToast } from '../components/Toast.jsx'
 import { CowPhoto } from '../components/Photo.jsx'
 import { isChecking, resultOf, useStore, VIEWS } from '../store.jsx'
@@ -54,20 +55,25 @@ export function ReviewDetail() {
   const [done, setDone] = useState([])
   const [text, setText] = useState(null) // the corrected description
   const [different, setDifferent] = useState(false)
+  const [sameCow, setSameCow] = useState(false)
   const [asking, setAsking] = useState(null)
   const [reason, setReason] = useState('')
   const cow = findCow(id)
   if (!cow || cow.sync === 'waiting') return <Navigate to="/reviews" replace />
   const decide = async (status, why) => {
-    if (!await act('decide', { id, status: { Active: 'approved', Rejected: 'rejected', 'Needs correction': 'correction' }[status], reason: why, different, ...seen, ...(text !== null && { description: text }) })) return
+    if (!await act('decide', { id, status: { Active: 'approved', Rejected: 'rejected', 'Needs correction': 'correction' }[status], reason: why, different, same_cow: sameCow, ...seen, ...(text !== null && { description: text }) })) return
+    if (textOwner) { toast('Saved. Now text or call the owner'); return navigate('/messages', { replace: true }) }
     toast(status === 'Active' ? 'Cow approved' : status === 'Rejected' ? 'Registration rejected' : 'Sent back for correction')
     navigate('/reviews', { replace: true })
   }
+  // The decision must reach the owner.
+  const unreachable = !cow.ownerId && !cow.contact?.email && !cow.contact?.phone
+  const textOwner = !cow.ownerId && !cow.contact?.email
   const blocked = cow.ownerId === me.id ? 'This is your own cow' : null
   const pending = cow.status === 'Pending review'
   const doubles = cow.duplicates ?? []
   // The server PC identifies, describes and reads first. New results arrive with the next sync.
-  const { left = [], problems = [], wrongSide = [], paper = {}, breedDoubt, breed: aiBreed, gender: aiGender } = cow.check ?? {}
+  const { left = [], problems = [], wrongSide = [], paper = {}, breedDoubt, mixed, breed: aiBreed, gender: aiGender } = cow.check ?? {}
   const checking = pending && left.length > 0
   const mustCompare = doubles.some((d) => d.approved)
   const rows = [['Owner', cow.owner], ['Entered by', cow.enteredBy], ['Breed and gender', [cow.breed, cow.gender].filter(Boolean).join(' · ') || 'To be checked'], ['Purpose', cow.purpose], ['Certificate', cow.cert || 'Not given'], ['Address', cow.place || 'Not given'], ['Submitted', cow.date]]
@@ -82,6 +88,7 @@ export function ReviewDetail() {
         {VIEWS.map((v) => <a key={v} href={cow.photos[v]} target="_blank" rel="noreferrer"><CowPhoto cow={cow} view={v} alt={`${v} view. Open full size`} className="aspect-[81.25/55] w-full rounded-9" /></a>)}
       </div>
       <InfoCard rows={rows} />
+      {!cow.ownerId && <OwnerContact cow={cow} />}
       {doubles.map((d) => <ListRow key={d.id} icon="warning" title={`Same cow as ${d.id}?`} to={`/reviews/${d.id}`}>{d.why.join('. ')}</ListRow>)}
       {cow.document
         ? <a href={cow.document} target="_blank" rel="noreferrer" className="type-strong flex h-50 shrink-0 items-center justify-center gap-8.5 rounded-14 bg-white text-maroon outline-card"><Icon name="doc" size={18} box={16} />Open the certificate</a>
@@ -89,7 +96,7 @@ export function ReviewDetail() {
       {pending && blocked && <Notice tone="warning" icon="warning" title={blocked}>Another Market Official must decide.</Notice>}
       {pending && (checking
         ? <Notice icon="sync" title="The server PC is checking this cow">Still to do: {left.map((p) => PARTS[p]).join(', ')}. You can approve when it is finished.</Notice>
-        : <Notice icon="check" title="Checked by the server PC">Compare the result with the cow and the paper.</Notice>)}
+        : <Notice icon="check" title="Checked by the server PC">Compare the result with the cow and the paper. Make sure all four photos show the same cow.</Notice>)}
       {(aiBreed || cow.description || Object.keys(paper).length > 0) && <>
         <SectionTitle>What the server PC found</SectionTitle>
         <InfoCard rows={[['Breed and gender', [aiBreed, aiGender].filter(Boolean).join(' · ') || 'Not found'], ...Object.entries(paper).map(([k, v]) => [`${k} on the certificate`, v])]} />
@@ -113,18 +120,25 @@ export function ReviewDetail() {
             <input type="checkbox" checked={different} onChange={() => setDifferent(!different)} className="size-18 shrink-0 accent-maroon" />I compared both. These are different cows
           </label>
         )}
+        {mixed && <>
+          <Notice tone="warning" icon="warning" title="Are these photos of one cow?">{mixed}</Notice>
+          <label className={`type-strong flex min-h-50 shrink-0 cursor-pointer items-center gap-11 rounded-13 px-14 py-8 ${sameCow ? 'bg-blush outline-active' : 'bg-white outline-card'}`}>
+            <input type="checkbox" checked={sameCow} onChange={() => setSameCow(!sameCow)} className="size-18 shrink-0 accent-maroon" />I compared the four photos. They show the same cow
+          </label>
+        </>}
         {breedDoubt && <Notice tone="warning" icon="warning" title="Check the breed">{breedDoubt}</Notice>}
         <div className="grid shrink-0 grid-cols-2 gap-8">
           <SelectField label="Breed you see" options={['Choose', 'Brahman', 'Holstein', 'Native']} value={seen.breed || cow.breed || 'Choose'} onChange={(e) => setSeen({ ...seen, breed: e.target.value })} />
           <SelectField label="Gender you see" options={['Choose', 'Female', 'Male']} value={seen.gender || cow.gender || 'Choose'} onChange={(e) => setSeen({ ...seen, gender: e.target.value })} />
         </div>
-        <Field label="Description on the certificate" maxLength={160} value={text ?? cow.description ?? ''} onChange={(e) => setText(e.target.value)} />
-        <Button icon="check" className="w-full disabled:opacity-50" disabled={checking || done.length < checks.length || (mustCompare && !different)} onClick={() => decide('Active')}>Approve registration</Button>
+        <Field label="Description on the certificate" maxLength={240} value={text ?? cow.description ?? ''} onChange={(e) => setText(e.target.value)} />
+        <Button icon="check" className="w-full disabled:opacity-50" disabled={checking || unreachable || done.length < checks.length || (mustCompare && !different) || (Boolean(mixed) && !sameCow)} onClick={() => decide('Active')}>Approve registration</Button>
         <div className="grid shrink-0 grid-cols-2 gap-8">
-          <Button variant="secondary" onClick={() => { setReason(''); setAsking('Needs correction') }}>Needs correction</Button>
-          <Button variant="secondary" onClick={() => { setReason(''); setAsking('Rejected') }}>Reject</Button>
+          <Button variant="secondary" className="disabled:opacity-50" disabled={unreachable} onClick={() => { setReason(''); setAsking('Needs correction') }}>Needs correction</Button>
+          <Button variant="secondary" className="disabled:opacity-50" disabled={unreachable} onClick={() => { setReason(''); setAsking('Rejected') }}>Reject</Button>
         </div>
       </>}
+      <ListRow icon="clock" title="Decisions on this cow" to={`/history/${cow.id}`}>Approved or rejected, and who decided</ListRow>
       {asking && (
         <Sheet title={asking === 'Rejected' ? 'Reject registration' : 'What needs correction?'} onClose={() => setAsking(null)}>
           <ChipPicker label="Common reasons" options={reasons[asking]} value={reason} onChange={setReason} />

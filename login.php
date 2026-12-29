@@ -43,44 +43,20 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <?php include __DIR__ . '/includes/icon.php'; ?>
     <title>Login - InCOWgnito</title>
     <link rel="stylesheet" href="css/style.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <link rel="stylesheet" href="css/app-theme.css?v=3">
+    <link rel="stylesheet" href="<?php echo fresh('css/app-theme.css'); ?>">
 </head>
 <body>
-    <!-- Navigation -->
-    <header>
-        <nav class="navbar">
-            <div class="container nav-container">
-                <a href="home.php" class="logo">
-                    <img src="images/app-logo.svg" alt="" style="height: 38px; margin-right: 10px;">
-                    <span>InCOWgnito</span>
-                </a>
-                
-                <ul class="nav-menu">
-                    <li><a href="home.php" class="nav-link"><i class="fas fa-home"></i> Home</a></li>
-                    <li><a href="about.php" class="nav-link"><i class="fas fa-info-circle"></i> About</a></li>
-                    <li><a href="contact.php" class="nav-link"><i class="fas fa-envelope"></i> Contact</a></li>
-                    <li><a href="login.php" class="nav-link active"><i class="fas fa-sign-in-alt"></i> Login</a></li>
-                    <li><a href="register.php" class="nav-link"><i class="fas fa-user-plus"></i> Register</a></li>
-                </ul>
-                
-                <div class="hamburger">
-                    <span class="bar"></span>
-                    <span class="bar"></span>
-                    <span class="bar"></span>
-                </div>
-            </div>
-        </nav>
-    </header>
+    <?php include __DIR__ . '/includes/public-nav.php'; ?>
     
     <!-- Main Content -->
     <main>
         <section class="auth-section">
             <div class="container">
                 <div class="auth-container">
-                    <a class="back-link" href="home.php"><i class="fas fa-arrow-left"></i> Home</a>
                     <div class="auth-card">
                         <p class="eyebrow">Digital cattle registry</p>
                         <h2 class="auth-title">Welcome back</h2>
@@ -101,9 +77,7 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
                                 <label for="password"><i class="fas fa-lock"></i> Password</label>
                                 <div style="position: relative;">
                                     <input type="password" id="password" name="password" required>
-                                    <span class="toggle-password" onclick="togglePassword()" style="position: absolute; right: 15px; top: 50%; transform: translateY(-50%); cursor: pointer;">
-                                        <i class="fas fa-eye"></i>
-                                    </span>
+                                    <button type="button" class="toggle-password" aria-label="Show password"><i class="fas fa-eye" aria-hidden="true"></i></button>
                                 </div>
                             </div>
                             
@@ -146,7 +120,7 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
                 <div class="footer-section">
                     <h3>Contact Info</h3>
                     <p><i class="fas fa-map-marker-alt"></i> Garcia - Rosario - San Juan - Candelaria Rd, Padre Garcia, 4224 Batangas</p>
-                    <p><i class="fas fa-envelope"></i> incowgnito.official@gmail.com</p>
+                    <p><i class="fas fa-envelope"></i> incowgnitov2@gmail.com</p>
                     <p><i class="fas fa-clock"></i> Always Open Monday-Sunday</p>
                 </div>
             </div>
@@ -158,42 +132,6 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
         </div>
     </footer>
     
-    <script src="js/script.js"></script>
-    <script>
-        function togglePassword() {
-            const passwordField = document.getElementById('password');
-            const toggleIcon = document.querySelector('.toggle-password i');
-            
-            if(passwordField.type === 'password') {
-                passwordField.type = 'text';
-                toggleIcon.classList.remove('fa-eye');
-                toggleIcon.classList.add('fa-eye-slash');
-            } else {
-                passwordField.type = 'password';
-                toggleIcon.classList.remove('fa-eye-slash');
-                toggleIcon.classList.add('fa-eye');
-            }
-        }
-        
-        // Mobile menu toggle
-        document.addEventListener('DOMContentLoaded', function() {
-            const hamburger = document.querySelector('.hamburger');
-            if(hamburger) {
-                hamburger.addEventListener('click', function() {
-                    const navMenu = document.querySelector('.nav-menu');
-                    this.classList.toggle('active');
-                    navMenu.classList.toggle('active');
-                });
-                
-                // Close menu when clicking on a link
-                document.querySelectorAll('.nav-menu a').forEach(n => {
-                    n.addEventListener('click', () => {
-                        hamburger.classList.remove('active');
-                        navMenu.classList.remove('active');
-                    });
-                });
-            }
-        });
-    </script>
+    <script src="<?php echo fresh('js/script.js'); ?>"></script>
 </body>
 </html>

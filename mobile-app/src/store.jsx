@@ -29,16 +29,17 @@ export function newPin() {
 }
 const newKey = () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('')
 
-const nothing = { me: null, server: false, verifyUrl: '', apk: 0, cows: [], transfers: [], listings: [], saved: [], chats: [], users: [], reports: [], owners: [], claims: [], verifiedThisWeek: 0 }
+const nothing = { me: null, server: false, verifyUrl: '', apk: 0, cows: [], transfers: [], listings: [], saved: [], chats: [], users: [], reports: [], owners: [], claims: [], notices: [], messages: [], mail: false, verifiedThisWeek: 0 }
 const signedOut = { token: null, state: nothing, numbers: [], lastSync: null }
 
 /** A registration that is still only on this phone, shown like any other cow */
 const asCow = (r) => ({
   id: r.id, breed: r.breed, gender: r.gender, purpose: r.purpose, status: 'Waiting to sync', sync: 'waiting', reason: r.error, photos: r.photos ?? {}, owner: r.ownerName, ownerId: r.ownerUser,
-  place: r.place ?? '', enteredBy: r.enteredBy, enteredById: r.userId, date: dateOf(r.at), at: r.at, cert: r.cert ?? '', certType: r.certType, marks: [], history: [], health: [],
+  place: r.place ?? '', placeCode: r.placeCode ?? '', enteredBy: r.enteredBy, enteredById: r.userId, date: dateOf(r.at), at: r.at, cert: r.cert ?? '', certType: r.certType, marks: [], history: [], health: [],
 })
 
 const Store = createContext(null)
+if (new URLSearchParams(location.search).has('web')) sessionStorage.setItem('web', '1') // opened from the website
 export const useStore = () => useContext(Store)
 
 export function StoreProvider({ children }) {
@@ -54,7 +55,8 @@ export function StoreProvider({ children }) {
   const now = useRef({})
   now.current = { data, queue, draft }
   const online = plugged && reachable
-  const { token, state } = data
+  const { token } = data
+  const state = useMemo(() => ({ ...nothing, ...data.state }), [data.state]) // a copy saved by an older app has fewer lists
   const me = state.me
 
   // ---- Saving on the phone ----
@@ -133,7 +135,6 @@ export function StoreProvider({ children }) {
       if (dr) { now.current.draft = dr; setDraftNow(dr) }
       if (ph) setCache(ph)
       if (new URLSearchParams(location.search).has('web')) {
-        sessionStorage.setItem('web', '1')
         try {
           const a = await call(null, 'website_session')
           await save({ token: a.token, state: a.state, numbers: a.numbers, lastSync: Date.now() })
@@ -152,9 +153,10 @@ export function StoreProvider({ children }) {
   const official = me?.role === 'official'
   const finished = useMemo(() => (official ? state.cows.filter((c) => c.status === 'Pending review' && c.check && !isChecking(c) && c.ownerId !== me.id) : []), [official, me, state.cows])
   const checking = official ? state.cows.filter(isChecking).map((c) => c.id + c.check.left.length).join() : ''
-  // The Android program keeps looking while the app is closed, so it can notify the official.
+  // The Android program keeps looking while the app is closed, so it can notify the person.
   const readyIds = finished.map((c) => c.id).join()
-  useEffect(() => { if (ready) phone?.watch(official ? token : '', readyIds, Boolean(checking)) }, [ready, official, token, readyIds, checking])
+  const lastNotice = state.notices[0]?.id ?? 0
+  useEffect(() => { if (ready) phone?.watch(token ?? '', readyIds, Boolean(checking), lastNotice) }, [ready, token, readyIds, checking, lastNotice])
   // While the server PC is working, ask more often. This stops after 3 minutes without progress.
   useEffect(() => {
     if (!checking || !online) return
@@ -203,7 +205,7 @@ export function StoreProvider({ children }) {
       return a.state.me
     }
     return {
-      ...state, cows, me, online, ready: finished, pins, draft, setDraft, act, isMine,
+      ...state, unread: state.notices.filter((n) => !n.read).length, cows, me, online, ready: finished, pins, draft, setDraft, act, isMine,
       waiting: waitingItems.length,
       lastSync: data.lastSync ? `${dateOf(data.lastSync) === today() ? 'Today' : dateOf(data.lastSync)}, ${new Date(data.lastSync).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}` : 'Not yet',
       myCows: cows.filter(isMine),
@@ -230,13 +232,13 @@ export function StoreProvider({ children }) {
       },
       /** Saves the registration on the phone first, then sends it at once if the server can be reached. */
       submitCow: async () => {
-        const { fix, photos, document, breed = '', gender = '', purpose = 'Breeding', cert = '', certType = '', owner, ownerId, place = '', phone = '' } = now.current.draft ?? {}
+        const { fix, photos, document, breed = '', gender = '', purpose = 'Breeding', cert = '', certType = '', owner, ownerId, place = '', placeCode = '', phone = '', email = '' } = now.current.draft ?? {}
         const used = new Set(now.current.queue.map((r) => r.id))
         const id = fix ?? now.current.data.numbers.find((n) => !used.has(n))
         if (!id) { toast('Connect to the internet once to get more reference numbers'); return null }
         const farmer = me.role === 'farmer'
         const item = {
-          app_ref: newKey(), id, fix, photos, document, breed, gender, purpose, cert, certType, place, phone, pin: fix ? undefined : newPin(),
+          app_ref: newKey(), id, fix, photos, document, breed, gender, purpose, cert, certType, place, placeCode, phone, email, pin: fix ? undefined : newPin(),
           userId: me.id, at: Date.now(), enteredBy: me.name, ownerName: farmer ? me.name : owner, ownerUser: farmer ? me.id : ownerId ?? null,
         }
         try { await saveQueue((q) => [item, ...q]) } catch { toast('This phone has no free space left'); return null }

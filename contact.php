@@ -23,53 +23,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <?php include __DIR__ . '/includes/icon.php'; ?>
     <title>Contact - InCOWgnito</title>
     <link rel="stylesheet" href="css/style.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <link rel="stylesheet" href="css/app-theme.css?v=3">
+    <link rel="stylesheet" href="css/app-theme.css?v=7">
 </head>
 <body>
-    <!-- Navigation -->
-    <header>
-        <nav class="navbar">
-            <div class="container nav-container">
-                <a href="home.php" class="logo">
-                    <img src="images/app-logo.svg" alt="" style="height: 38px; margin-right: 10px;">
-                    <span>InCOWgnito</span>
-                </a>
-                
-                <ul class="nav-menu">
-                    <li><a href="home.php" class="nav-link"><i class="fas fa-home"></i> Home</a></li>
-                    <li><a href="about.php" class="nav-link"><i class="fas fa-info-circle"></i> About</a></li>
-                    <li><a href="contact.php" class="nav-link active"><i class="fas fa-envelope"></i> Contact</a></li>
-                    
-                    <?php if(isset($_SESSION['user_id'])): ?>
-                        <li><a href="dashboard.php" class="nav-link"><i class="fas fa-tachometer-alt"></i> Dashboard</a></li>
-                        <li><a href="logout.php" class="nav-link"><i class="fas fa-sign-out-alt"></i> Logout</a></li>
-                        <li class="user-welcome">
-                            <i class="fas fa-user"></i> Welcome, <?php echo htmlspecialchars($_SESSION['username'] ?? 'User'); ?>
-                        </li>
-                    <?php else: ?>
-                        <li><a href="login.php" class="nav-link"><i class="fas fa-sign-in-alt"></i> Login</a></li>
-                        <li><a href="register.php" class="nav-link"><i class="fas fa-user-plus"></i> Register</a></li>
-                    <?php endif; ?>
-                </ul>
-                
-                <div class="hamburger">
-                    <span class="bar"></span>
-                    <span class="bar"></span>
-                    <span class="bar"></span>
-                </div>
-            </div>
-        </nav>
-    </header>
+    <?php include __DIR__ . '/includes/public-nav.php'; ?>
     
     <!-- Main Content -->
     <main>
         <!-- Contact Section -->
         <section class="section contact-section">
             <div class="container">
-                <h2 class="section-title">Contact Us</h2>
+                <div class="page-header"><h1>Contact us</h1></div>
                 
                 <div class="contact-content">
                     <div class="contact-info">
@@ -89,7 +57,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                                 <i class="fas fa-envelope"></i>
                                 <div>
                                     <h4>Email</h4>
-                                    <p>incowgnito.official@gmail.com</p>
+                                    <p>incowgnitov2@gmail.com</p>
                                 </div>
                             </div>
                             
@@ -149,7 +117,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 <div class="footer-section">
                     <h3>Contact Info</h3>
                     <p><i class="fas fa-map-marker-alt"></i> Garcia - Rosario - San Juan - Candelaria Rd, Padre Garcia, 4224 Batangas</p>
-                    <p><i class="fas fa-envelope"></i> incowgnito.official@gmail.com</p>
+                    <p><i class="fas fa-envelope"></i> incowgnitov2@gmail.com</p>
                     <p><i class="fas fa-clock"></i> Always Open Monday-Sunday</p>
                 </div>
             </div>

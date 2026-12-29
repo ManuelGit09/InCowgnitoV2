@@ -1,5 +1,6 @@
 import Icon from './Icon.jsx'
 import BottomNav from './BottomNav.jsx'
+import WebsitePage, { useWebsite } from './Website.jsx'
 import { useStore } from '../store.jsx'
 
 const themes = {
@@ -35,11 +36,12 @@ const width = (wide) => `mx-auto w-full ${wide ? 'max-w-860' : 'max-w-480'}`
  */
 export default function Screen({ children, theme = 'light', gap = 13, top = 12, wide = false, header, actions, nav }) {
   const t = themes[theme]
-  const { online, waiting, fromWebsite, website } = useStore()
+  const { me, online, waiting, fromWebsite, website } = useStore()
+  if (useWebsite()) return <WebsitePage dark={theme === 'dark'} actions={actions} nav={nav}>{children}</WebsitePage>
   return (
     <div className={`relative flex h-dvh flex-col overflow-hidden ${t.page}`}>
-      <StatusBar className={t.bar} />
-      {fromWebsite && <a href={`${website}dashboard.php`} className="touch type-small flex min-h-44 shrink-0 items-center justify-center gap-6 bg-maroon-dark px-22 font-semibold text-white"><Icon name="chevronRight" size={16} className="rotate-180" />Back to the website</a>}
+      {!fromWebsite && <StatusBar className={t.bar} />}
+      {fromWebsite && <a href={`${website}${me ? 'dashboard' : 'verify'}.php`} className="touch type-small flex min-h-44 shrink-0 items-center justify-center gap-6 bg-maroon-dark px-22 font-semibold text-white"><Icon name="chevronRight" size={16} className="rotate-180" />Back to the website</a>}
       {!online && (
         <p role="status" className="type-small shrink-0 bg-cream px-22 py-6 text-center font-semibold text-maroon-dark">
           Offline{waiting ? ` · ${waiting} waiting to sync` : ' · showing what is saved on this phone'}
@@ -53,7 +55,7 @@ export default function Screen({ children, theme = 'light', gap = 13, top = 12, 
       </main>
       {actions && <div className={`flex shrink-0 gap-10 ${gutter} pb-25 ${width(wide)}`}>{actions}</div>}
       {nav && <BottomNav active={nav} dark={theme === 'dark'} />}
-      <HomeBar className={t.home} />
+      {!fromWebsite && <HomeBar className={t.home} />}
     </div>
   )
 }

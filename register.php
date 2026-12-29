@@ -8,7 +8,8 @@ if(isset($_SESSION['user_id'])) {
 
 $error = '';
 $success = '';
-$email = $full_name = $user_type = '';
+$email = $full_name = $user_type = $place_code = $street = '';
+require_once 'api/places.php';
 $email_error = $password_error = '';
 
 if($_SERVER['REQUEST_METHOD'] == 'POST') {
@@ -19,6 +20,9 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
     $full_name = trim($_POST['full_name']);
     // A new Market Official waits until another official approves the account.
     $user_type = ($_POST['user_type'] ?? '') === 'admin' ? 'admin' : 'user';
+    $place_code = trim((string) ($_POST['place_code'] ?? ''));
+    $street = mb_substr(trim((string) ($_POST['street'] ?? '')), 0, 90);
+    $place = addressText($place_code, $street);
     $terms_accepted = isset($_POST['terms']) ? true : false;
     
     // Validation flags
@@ -27,6 +31,12 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
     // Validate full name (2-100 characters, letters and spaces only)
     if(!preg_match("/^[\p{L}\s.'\-]{2,100}$/u", $full_name)) {
         $error = "Full name must be 2-100 characters and contain only letters";
+        $valid = false;
+    }
+    
+    // The barangay puts the cows of this person on the map
+    if($place === null) {
+        $error = "Choose the province, municipality and barangay of your permanent address";
         $valid = false;
     }
     
@@ -103,6 +113,7 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
                 // shown above the form
             } elseif(mysqli_stmt_execute($insert)) {
                 $user_id = mysqli_insert_id($conn);
+                if (connectedToApp()) { require_once 'api/lib.php'; q('UPDATE users SET place = ?, place_code = ?, street = ? WHERE id = ?', [$place, $place_code, $street ?: null, $user_id]); tellNewAccount((int) $user_id); }
                 
                 // Success message
                 $success = $waits
@@ -110,7 +121,7 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
                     : "Registration successful! You can now <a href='login.php'>log in</a> to your account.";
                 
                 // Clear form data
-                $email = $full_name = $user_type = '';
+                $email = $full_name = $user_type = $place_code = $street = '';
                 
             } else {
                 $error = "Registration failed: " . mysqli_error($conn);
@@ -125,6 +136,7 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <?php include __DIR__ . '/includes/icon.php'; ?>
     <title>Register - InCOWgnito</title>
     <link rel="stylesheet" href="css/style.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
@@ -192,41 +204,16 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
         margin: 0 auto;
     }
     </style>
-    <link rel="stylesheet" href="css/app-theme.css?v=3">
+    <link rel="stylesheet" href="<?php echo fresh('css/app-theme.css'); ?>">
 </head>
 <body>
-    <!-- Navigation -->
-    <header>
-        <nav class="navbar">
-            <div class="container nav-container">
-                <a href="home.php" class="logo">
-                    <img src="images/app-logo.svg" alt="" style="height: 38px; margin-right: 10px;">
-                    <span>InCOWgnito</span>
-                </a>
-                
-                <ul class="nav-menu">
-                    <li><a href="home.php" class="nav-link"><i class="fas fa-home"></i> Home</a></li>
-                    <li><a href="about.php" class="nav-link"><i class="fas fa-info-circle"></i> About</a></li>
-                    <li><a href="contact.php" class="nav-link"><i class="fas fa-envelope"></i> Contact</a></li>
-                    <li><a href="login.php" class="nav-link"><i class="fas fa-sign-in-alt"></i> Login</a></li>
-                    <li><a href="register.php" class="nav-link active"><i class="fas fa-user-plus"></i> Register</a></li>
-                </ul>
-                
-                <div class="hamburger">
-                    <span class="bar"></span>
-                    <span class="bar"></span>
-                    <span class="bar"></span>
-                </div>
-            </div>
-        </nav>
-    </header>
+    <?php include __DIR__ . '/includes/public-nav.php'; ?>
     
     <!-- Main Content -->
     <main>
         <section class="auth-section">
             <div class="container">
                 <div class="auth-container">
-                    <a class="back-link" href="login.php"><i class="fas fa-arrow-left"></i> Log in</a>
                     <div class="auth-card">
                         <div class="auth-header">
                             <h2 class="auth-title">Create Account</h2>
@@ -263,6 +250,8 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
                                 <small class="form-text">This will be used to login to your account</small>
                             </div>
                             
+                            <?php addressFields($place_code, $street); ?>
+                            
                             <div class="form-group">
                                 <label for="user_type"><i class="fas fa-user-tie"></i> Account Type <span class="required">*</span></label>
                                 <select id="user_type" name="user_type" required>
@@ -278,9 +267,7 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
                                 <div class="password-input-container">
                                     <input type="password" id="password" name="password" 
                                            placeholder="Create a strong password" required>
-                                    <button type="button" class="toggle-password" onclick="togglePassword('password')">
-                                        <i class="fas fa-eye"></i>
-                                    </button>
+                                    <button type="button" class="toggle-password" aria-label="Show password"><i class="fas fa-eye" aria-hidden="true"></i></button>
                                 </div>
                                 <?php if($password_error): ?>
                                     <div class="input-error"><?php echo $password_error; ?></div>
@@ -296,9 +283,7 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
                                 <div class="password-input-container">
                                     <input type="password" id="confirm_password" name="confirm_password" 
                                            placeholder="Re-enter your password" required>
-                                    <button type="button" class="toggle-password" onclick="togglePassword('confirm_password')">
-                                        <i class="fas fa-eye"></i>
-                                    </button>
+                                    <button type="button" class="toggle-password" aria-label="Show password"><i class="fas fa-eye" aria-hidden="true"></i></button>
                                 </div>
                             </div>
                             
@@ -325,21 +310,8 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
         </section>
     </main>
     
+    <script src="<?php echo fresh('js/script.js'); ?>"></script>
     <script>
-    function togglePassword(fieldId) {
-        const field = document.getElementById(fieldId);
-        const icon = field.parentElement.querySelector('i');
-        if (field.type === 'password') {
-            field.type = 'text';
-            icon.classList.remove('fa-eye');
-            icon.classList.add('fa-eye-slash');
-        } else {
-            field.type = 'password';
-            icon.classList.remove('fa-eye-slash');
-            icon.classList.add('fa-eye');
-        }
-    }
-    
     // Password strength indicator
     document.getElementById('password').addEventListener('input', function(e) {
         const password = e.target.value;

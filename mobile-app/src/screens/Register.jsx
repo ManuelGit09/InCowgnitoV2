@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import Screen from '../components/Screen.jsx'
 import Button, { ButtonRow } from '../components/Button.jsx'
 import Icon from '../components/Icon.jsx'
@@ -13,8 +13,10 @@ import { useToast } from '../components/Toast.jsx'
 import { CowPhoto, useFile } from '../components/Photo.jsx'
 import { photoFrom, readFile, shrink } from '../api.js'
 import { useDistance } from '../distance.js'
+import { checkCowPhoto } from '../photoCheck.js'
+import { otherCow, otherCowText } from '../coat.js'
 import { printPage } from '../phone.js'
-import { homeOf, isChecking, resultOf, useStore, VIEWS } from '../store.jsx'
+import { isRegistered, homeOf, isChecking, resultOf, useStore, VIEWS } from '../store.jsx'
 
 const NAMES = { front: 'Front', back: 'Back', left: 'Left', right: 'Right' }
 /** Photos of this registration. A correction starts with the photos the server already has. */
@@ -37,7 +39,7 @@ function useCowPhoto() {
 const place = (w, h, left, top, width, height) => ({ left: `${(left / w) * 100}%`, top: `${(top / h) * 100}%`, width: `${(width / w) * 100}%`, height: `${(height / h) * 100}%` })
 
 export function Photos() {
-  const { me } = useStore()
+  const { me, draft, setDraft } = useStore()
   const shots = useShots()
   const navigate = useNavigate()
   const toast = useToast()
@@ -46,12 +48,12 @@ export function Photos() {
   const next = () => (missing.length ? toast(`Still needed: ${missing.map((v) => NAMES[v].toLowerCase()).join(', ')}`) : navigate('/register/document'))
   return (
     <Screen actions={<><Button variant="secondary" onClick={() => ask(missing[0] ?? 'front')}>Add photo</Button><Button icon="arrow" onClick={next}>Continue</Button></>}>
-      <TopBar label="New registration" to={me.role === 'farmer' ? '/home' : '/register/owner'} />
+      {draft?.fix ? <TopBar label={draft.fix} to={`/cows/${draft.fix}`} /> : <TopBar label="New registration" to={me.role === 'farmer' ? '/home' : '/register/owner'} />}
       {question}
       <Stepper step={1} />
       <Heading eyebrow="Step 01 / 03" title="Capture cattle photos">Take one clear photo from each angle. Keep the whole animal in frame.</Heading>
       <SectionTitle small aside={<Chip icon={missing.length ? 'camera' : 'check'}>{4 - missing.length} {missing.length === 3 ? 'view' : 'views'} captured</Chip>}>Required views</SectionTitle>
-      <div className="grid grid-cols-2 gap-9">
+      <div className="web-photos grid grid-cols-2 gap-9">
         {VIEWS.map((v) => (
           <button key={v} type="button" onClick={() => ask(v)} aria-label={`${NAMES[v]} view. ${shots[v] ? 'Change photo' : 'Add photo'}`} className="rounded-13 text-left bg-white px-7 pt-7 pb-8 outline-card">
             {shots[v]
@@ -61,6 +63,8 @@ export function Photos() {
           </button>
         ))}
       </div>
+      {missing.length < 4 && <Button variant="secondary" className="w-full" onClick={() => setDraft({ photos: Object.fromEntries(VIEWS.map((v) => [v, null])), coats: {} })}>Remove all photos</Button>}
+      <Notice icon="cow" title="One cow only">All four photos must be of the cow you are registering.</Notice>
       <Notice tone="warning" icon="warning" title="Check focus before continuing">If the head, hooves, or flank are blurry, tap a photo to retake it.</Notice>
     </Screen>
   )
@@ -141,43 +145,73 @@ export function ReviewCapture() {
   const { online, draft, setDraft, act } = useStore()
   const navigate = useNavigate()
   const shot = draft?.shot
+  const shots = useShots()
   const [question, ask] = useCowPhoto()
-  const [result, setResult] = useState(undefined) // undefined: checking, null: the AI did not answer
+  const [result, setResult] = useState(undefined) // from the server PC. undefined: checking, null: the AI did not answer
+  const [local, setLocal] = useState(undefined) // from this phone, before the photo is sent. null: this phone cannot check
   useEffect(() => {
-    if (!shot || !online) return
+    if (!shot) return
+    let here = true
+    setLocal(undefined)
+    ;(async () => {
+      const answer = await checkCowPhoto(shot.photo, document.baseURI)
+      if (!answer?.isCow || answer.side !== shot.view) return here && setLocal(answer)
+      // The coat must fit the photos that were added before. A photo from the server is looked at once.
+      const coats = { ...draft.coats }
+      for (const v of VIEWS) if (answer.coat && v !== shot.view && shots[v] && !(v in coats) && here) coats[v] = (await checkCowPhoto(shots[v], document.baseURI))?.coat ?? null
+      if (here) setLocal({ ...answer, coats, other: otherCow(coats, shot.view, answer.coat) })
+    })()
+    return () => { here = false }
+  }, [shot?.photo]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Only a photo that this phone accepted goes to the server PC. If the phone cannot check, the server PC does.
+  const send = online && (local === null || (local?.isCow && local.side === shot?.view && !local.other))
+  useEffect(() => {
+    if (!shot || !send) return
     let here = true
     setResult(undefined)
     act('analyze', { photo: shot.photo, view: shot.view }, 70).then((a) => here && setResult(a?.result ?? null))
     return () => { here = false }
-  }, [shot?.photo]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [shot?.photo, send]) // eslint-disable-line react-hooks/exhaustive-deps
   if (!shot) return <Navigate to="/register/photos" replace />
-  const checking = online && result === undefined
+  const looking = local === undefined || (local === null && online && result === undefined)
+  const answer = local ?? (result && { isCow: result.isCow, side: result.isCow && VIEWS.includes(result.view) ? result.view : null })
+  const notCow = !looking && answer?.isCow === false
+  const wrongSide = !looking && !notCow && answer?.side && answer.side !== shot.view ? answer.side : null
+  const checking = send && !looking && result === undefined
+  const mixed = !looking && !notCow && !wrongSide && answer?.other
+  const refused = notCow || wrongSide || mixed
   const use = () => {
     const found = result?.isCow ? { breed: draft.breed || result.breed, gender: draft.gender || result.gender } : {}
-    setDraft({ photos: { ...draft.photos, [shot.view]: shot.photo }, shot: undefined, ...found })
+    setDraft({ photos: { ...draft.photos, [shot.view]: shot.photo }, coats: { ...draft.coats, ...local?.coats, [shot.view]: local?.coat ?? null }, shot: undefined, ...found })
     navigate('/register/photos')
   }
-  const wait = !online ? 'Waiting for sync' : checking ? 'Checking…' : 'Not found'
-  const wrongSide = result?.isCow && VIEWS.includes(result.view) && result.view !== shot.view
+  const wait = !online ? 'Waiting for sync' : refused ? 'Not checked' : looking || checking ? 'Checking…' : 'Not found'
   return (
-    <Screen actions={<><Button variant="secondary" onClick={() => ask(shot.view)}>Retake</Button><Button icon="check" onClick={use}>Use photo</Button></>}>
+    <Screen actions={refused
+      ? <><Button variant="secondary" to="/register/photos">Back</Button><Button onClick={() => ask(shot.view)}>Try another photo</Button></>
+      : <><Button variant="secondary" onClick={() => ask(shot.view)}>Retake</Button><Button icon="check" disabled={looking} className="flex-1 disabled:opacity-50" onClick={use}>{looking ? 'Checking…' : 'Use photo'}</Button></>}>
       <TopBar label="Cattle photos" to="/register/photos" />
       {question}
       <Heading eyebrow="AI recognition" title="Review capture">Check the photo before attaching this view.</Heading>
-      <div className="relative w-full shrink-0 overflow-hidden rounded-17" style={{ aspectRatio: '346 / 270' }}>
+      <div className="web-side relative w-full shrink-0 overflow-hidden rounded-17" style={{ aspectRatio: '346 / 270' }}>
         <img src={shot.photo} alt={`${NAMES[shot.view]} view`} className="size-full object-cover" />
         <span className="absolute text-gold" style={place(346, 270, 16.5, 15.5, 313, 236)}><Icon name="cornersReview" stretch /></span>
-        <Chip tone="white" icon="sparkle" className="absolute top-11 left-11">{checking ? 'Checking the photo' : result?.isCow ? 'Analysis complete' : `${NAMES[shot.view]} view`}</Chip>
+        <Chip tone="white" icon="sparkle" className="absolute top-11 left-11">{looking ? 'Checking the photo' : notCow ? 'Not a cow' : mixed ? 'Another cow' : `${NAMES[wrongSide ?? shot.view]} view`}</Chip>
+      </div>
+      <div role="status" className="contents">
+        {looking && <Notice icon="sparkle" title="Checking the photo">Making sure this is the {shot.view} side of the same cow.</Notice>}
+        {notCow && <Notice tone="warning" icon="warning" title="No cow found in this photo">This photo cannot be used. Take or upload a clear photo with the whole cow in the frame.</Notice>}
+        {wrongSide && <Notice tone="warning" icon="warning" title={`This looks like the ${wrongSide} side`}>This photo cannot be used for the {shot.view} side. Try another photo that shows the {shot.view} of the cow.</Notice>}
+        {mixed && <Notice tone="warning" icon="warning" title="This looks like another cow">{otherCowText(answer.coats, mixed, answer.coat)} If the {mixed} photo is the wrong one, go back and press Remove all photos.</Notice>}
+        {!looking && !answer && <Notice tone="warning" icon="warning" title="This phone cannot check the photo">Make sure it shows the {shot.view} side of the cow. The server PC checks it after it is sent.</Notice>}
+        {!looking && answer?.isCow && !refused && <Notice icon="check" title="Cow found">This is the {shot.view} side.</Notice>}
       </div>
       <div className="grid grid-cols-2 gap-9">
         <Suggestion label="Breed" value={result?.isCow && result.breed} wait={wait} /><Suggestion label="Gender" value={result?.isCow && result.gender} wait={wait} />
       </div>
-      {!online && <Notice tone="warning" icon="sync" title="You’re offline">The cow, its breed and gender will be checked after syncing.</Notice>}
-      {checking && <Notice icon="sparkle" title="Looking at the photo">You can wait, or use the photo now.</Notice>}
-      {online && result === null && <Notice tone="warning" icon="warning" title="The AI is not answering">You can still use the photo and choose the breed and gender yourself.</Notice>}
-      {result && !result.isCow && <Notice tone="warning" icon="warning" title="No cow found">Retake the photo with the whole cow in the frame.</Notice>}
-      {wrongSide && <Notice tone="warning" icon="warning" title={`This looks like the ${result.view} side`}>You are taking the {shot.view} side. Retake it if this is wrong.</Notice>}
-      {result?.isCow && !wrongSide && <Notice icon="sparkle" title="Cow detected">Breed options include Brahman, Holstein, and Native. Confirm the suggestion in Details.</Notice>}
+      {!online && !refused && <Notice tone="warning" icon="sync" title="You’re offline">The breed and gender will be checked after syncing.</Notice>}
+      {checking && <Notice icon="sparkle" title="The server PC is looking at the photo">You can wait for the breed and gender, or continue now.</Notice>}
+      {send && !looking && result === null && <Notice tone="warning" icon="warning" title="The AI is not answering">You can still use the photo and choose the breed and gender yourself.</Notice>}
     </Screen>
   )
 }
@@ -270,14 +304,14 @@ export function Details() {
 
 export function Submitted() {
   const { id } = useParams()
-  const { me, findCow, ready } = useStore()
+  const { me, findCow, ready, fromWebsite } = useStore()
   const cow = findCow(id)
   if (!cow) return <Navigate to={homeOf(me.role)} replace />
   const [checking, finished] = [isChecking(cow), ready.includes(cow)] // only for Market Officials
   const offline = cow.sync === 'waiting'
   const none = offline ? 'Waiting for sync' : 'To be checked'
   return (
-    <Screen actions={finished ? <Button icon="check" to={`/reviews/${cow.id}`}>Review and approve</Button> : <Button icon="arrow" to={homeOf(me.role)}>Back to Home</Button>}>
+    <Screen actions={finished ? <Button icon="check" to={`/reviews/${cow.id}`}>Review and approve</Button> : <Button icon="arrow" to={homeOf(me.role)}>{fromWebsite ? 'Go to the Overview' : 'Back to Home'}</Button>}>
       <TopBar label="Registration" to={homeOf(me.role)} />
       <div className="mt-36"><IconTile icon={offline ? 'sync' : 'check'} size={84} radius={25} iconSize={45} /></div>
       {offline && cow.reason
@@ -301,12 +335,13 @@ export function Receipt() {
   const [shown, setShown] = useState(false)
   const cow = findCow(id)
   if (!cow || !(isMine(cow) || me.role !== 'farmer')) return <Navigate to={homeOf(me.role)} replace />
-  const pin = pins[id]
+  const pin = cow.hasPin === false ? undefined : pins[id] // a used PIN is not shown again
+  const approved = isRegistered(cow)
   const waits = cow.sync === 'waiting'
   return (
     <Screen actions={<Button icon="download" onClick={() => printPage(`Receipt ${id}`)}>Print or save receipt</Button>}>
       <TopBar label="Registration" to={`/cows/${id}`} />
-      <Heading eyebrow="Temporary receipt" title="Your receipt">Keep this until the cow is approved. It is not proof of ownership.</Heading>
+      <Heading eyebrow="Temporary receipt" title={approved ? 'Receipt and PIN' : 'Your receipt'}>{approved ? 'This cow is approved. The certificate replaces the receipt.' : 'Keep this until the cow is approved. It is not proof of ownership.'}</Heading>
       {createPortal(
         <div className="print-only p-60 text-ink">
           <p className="text-[21px] font-bold">InCOWgnito · Temporary receipt</p>
@@ -328,7 +363,7 @@ export function Receipt() {
           ? <IconButton icon={shown ? 'eyeOff' : 'eye'} label={shown ? 'Hide PIN' : 'Show PIN'} onClick={() => setShown(!shown)} />
           : <Button variant="soft" className="touch h-44! px-14" disabled={!online || waits} onClick={async () => setShown(await resetPin(id))}>Make new PIN</Button>}
       </div>
-      <Notice icon="lock" title="Keep the PIN private">It is random and not printed on the receipt. Write it down now, because it is not shown again after the app closes.</Notice>
+      <Notice icon="lock" title="The PIN prints the certificate one time">The owner can use it without an account after the cow is approved, with the QR code or the reference number. Keep it private. It is random and not printed on the receipt. Write it down now, because it is not shown again after the app closes.</Notice>
     </Screen>
   )
 }

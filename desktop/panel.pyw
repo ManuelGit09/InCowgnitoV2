@@ -4,6 +4,7 @@ It starts everything by itself. Closing it stops everything it started.
 """
 import ctypes
 import os
+import re
 import sys
 import threading
 import tkinter as tk
@@ -77,12 +78,13 @@ class Panel:
         self.website.pack(fill="x", pady=(16, 8))
         pair = tk.Frame(body, bg=PAGE)
         pair.pack(fill="x")
-        pair.columnconfigure((0, 1, 2), weight=1, uniform="b")
+        pair.columnconfigure((0, 1, 2, 3), weight=1, uniform="b")
         self.power = self.button(pair, "Stop", self.stop_or_start)
         self.key = self.button(pair, "Gemini key", self.key_window)
+        self.gmail = self.button(pair, "Gmail", self.gmail_window)
         self.backup = self.button(pair, "Back up", self.back_up)
-        for i, b in enumerate((self.power, self.key, self.backup)):
-            b.grid(row=0, column=i, sticky="ew", padx=(0 if i == 0 else 4, 0 if i == 2 else 4))
+        for i, b in enumerate((self.power, self.key, self.gmail, self.backup)):
+            b.grid(row=0, column=i, sticky="ew", padx=(0 if i == 0 else 4, 0 if i == 3 else 4))
 
         self.phone = self.label(body, "", 9, MUTED, wraplength=440)
         self.phone.pack(fill="x", pady=(14, 0))
@@ -189,45 +191,87 @@ class Panel:
                       lambda path, e: self.say(e or f"Backup saved: {path.name}. It has private records, so keep it in a safe place.", bool(e)))
 
     def key_window(self):
+        def check(key):
+            if len(key) < 20 or not key.isascii() or any(c.isspace() for c in key):
+                return "This is not a whole key. Copy it again."
+
+        def save(key):
+            why = sv.try_key(key)
+            if why is None:
+                sv.save_settings(GEMINI_API_KEY=key)
+                self._key = None
+                if self.services.wanted:
+                    self.services.restart(self.services.reader)
+            return why
+
+        self.ask("Gemini key", ("A key is saved. Put a new one here only to change it." if self.has_key else "The system needs this key to read certificates.")
+                 + "\n\n1. Press Get a key and sign in with a Google account.\n2. Press Create API key, then copy it.\n3. Paste it here and press Save.",
+                 [("", "", True)], ("Get a key", "https://aistudio.google.com/apikey"), check, save, "Asking Google if the key works.", "The Gemini key works and is saved.")
+
+    def gmail_window(self):
+        now = sv.env_value("MAIL_USER")
+
+        def check(address, password):
+            if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", address):
+                return "Write the whole Gmail address."
+            if not re.fullmatch(r"[A-Za-z]{16}", re.sub(r"\s", "", password)):
+                return "An App Password has 16 letters. It is not the normal password of the account."
+
+        def save(address, password):
+            password = re.sub(r"\s", "", password)
+            why = sv.try_gmail(address, password)
+            if why is None:
+                sv.save_settings(MAIL_USER=address, MAIL_PASSWORD=password)
+            return why
+
+        self.ask("Gmail", ("Emails are sent from " + now + ". Fill this in only to change it." if now else "The system sends each decision to the owner with this Gmail account.")
+                 + "\n\n1. Turn on 2-Step Verification in the Google account.\n2. Press Get a password. Write InCOWgnito as the name and press Create.\n3. Copy the 16 letters here and press Save.",
+                 [("Gmail address", now, False), ("App Password", "", True)], ("Get a password", "https://myaccount.google.com/apppasswords"), check, save,
+                 "Logging in to Gmail.", "Gmail works. Waiting emails are sent now.")
+
+    def ask(self, title, text, fields, link, check, save, busy, done):
+        """A small window that asks for a key or password, tests it, then saves it. fields: (label, text, hidden)"""
         w = tk.Toplevel(self.root, bg=PAGE, padx=24, pady=20)
-        w.title("Gemini key")
+        w.title(title)
         w.resizable(False, False)
         w.transient(self.root)
-        self.label(w, "Gemini key", 15, INK, True).pack(fill="x")
-        self.label(w, ("A key is saved. Put a new one here only to change it." if self.has_key else "The system needs this key to read certificates.")
-                   + "\n\n1. Press Get a key and sign in with a Google account.\n2. Press Create API key, then copy it.\n3. Paste it here and press Save.", 10, MUTED, wraplength=400).pack(fill="x", pady=(4, 12))
-        entry = tk.Entry(w, show="•", font=(FONT, 12), relief="flat", highlightthickness=1, highlightbackground=LINE, highlightcolor=MAROON)
-        entry.pack(fill="x", ipady=8)
+        self.label(w, title, 15, INK, True).pack(fill="x")
+        self.label(w, text, 10, MUTED, wraplength=400).pack(fill="x", pady=(4, 12))
+        entries = []
+        for name, now, hidden in fields:
+            if name:
+                self.label(w, name, 10, INK, True).pack(fill="x", pady=(0, 3))
+            e = tk.Entry(w, show="•" if hidden else "", font=(FONT, 12), relief="flat", highlightthickness=1, highlightbackground=LINE, highlightcolor=MAROON)
+            e.insert(0, now)
+            e.pack(fill="x", ipady=8, pady=(0, 8))
+            entries.append(e)
         note = self.label(w, "", 10, MUTED, wraplength=400)
-        note.pack(fill="x", pady=8)
+        note.pack(fill="x", pady=(0, 8))
         row = tk.Frame(w, bg=PAGE)
         row.pack(fill="x")
 
-        def save():
-            key = entry.get().strip()
-            if len(key) < 20 or not key.isascii() or any(c.isspace() for c in key):
-                return note.configure(text="This is not a whole key. Copy it again.", fg=COLORS[sv.FAILED])
+        def go(event=None):
+            if str(ok["state"]) == "disabled":
+                return
+            typed = [e.get().strip() for e in entries]
+            wrong = check(*typed)
+            if wrong:
+                return note.configure(text=wrong, fg=COLORS[sv.FAILED])
             ok.configure(state="disabled")
-            note.configure(text="Asking Google if the key works.", fg=MUTED)
+            note.configure(text=busy, fg=MUTED)
             answer = []
 
             def run():
                 try:
-                    why = sv.try_key(key)
-                    if why is None:
-                        sv.save_key(key)
-                        if self.services.wanted:
-                            self.services.restart(self.services.reader)
-                    answer.append(why)
+                    answer.append(save(*typed))
                 except Exception:
-                    answer.append("The key could not be saved on this PC.")
+                    answer.append("This could not be saved on this PC.")
 
             def wait():
                 if not answer:
                     return self.root.after(150, wait)
                 if answer[0] is None:
-                    self._key = None
-                    self.say("The Gemini key works and is saved.")
+                    self.say(done)
                 if not w.winfo_exists():
                     return
                 if answer[0] is None:
@@ -238,12 +282,13 @@ class Panel:
             threading.Thread(target=run, daemon=True).start()
             wait()
 
-        ok = self.button(row, "Save", save, True)
+        ok = self.button(row, "Save", go, True)
         ok.pack(side="right")
         self.button(row, "Cancel", w.destroy).pack(side="right", padx=8)
-        self.button(row, "Get a key", lambda: webbrowser.open("https://aistudio.google.com/apikey")).pack(side="left")
-        entry.bind("<Return>", lambda e: save())
-        entry.focus_set()
+        self.button(row, link[0], lambda: webbrowser.open(link[1])).pack(side="left")
+        for e in entries:
+            e.bind("<Return>", go)
+        (entries[-1] if entries[0].get() else entries[0]).focus_set()
         w.grab_set()
 
     # ---- Shortcuts ----

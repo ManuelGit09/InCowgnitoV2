@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
 import Screen from '../components/Screen.jsx'
@@ -12,6 +12,7 @@ import CowDrawing, { bodyPart, isDrawn, MARKS, pointsOf, SIDES } from '../compon
 import { ChipPicker, Empty, Sheet, StatusChip } from '../components/Extra.jsx'
 import { useToast } from '../components/Toast.jsx'
 import { CowPhoto } from '../components/Photo.jsx'
+import { call } from '../api.js'
 import { printPage } from '../phone.js'
 import { homeOf, isRegistered, timeNow, today, useStore } from '../store.jsx'
 
@@ -109,7 +110,7 @@ export function CowRecord() {
   return (
     <Screen nav={tab} gap={11}>
       <TopBar label={back[0]} to={back[1]} />
-      <div className="relative h-185 shrink-0 overflow-hidden rounded-16">
+      <div className="web-side web-photo relative h-185 shrink-0 overflow-hidden rounded-16">
         <CowPhoto cow={cow} alt={`Cow ${cow.id}`} className="size-full" />
         <StatusChip status={cow.status} onPhoto className="absolute top-12 left-12" />
       </div>
@@ -154,24 +155,27 @@ const printed = (date, month = 'long') => {
   return Number.isNaN(d.getTime()) ? date : d.toLocaleDateString('en-US', { month, day: 'numeric', year: 'numeric' })
 }
 
+/** What the certificate prints about a cow */
+const certificateOf = (cow, printedBy, verifyUrl, src = (url) => url) => ({
+  id: cow.id, owner: cow.owner, breed: cow.breed, sex: cow.gender.toLowerCase(), status: cow.status,
+  purpose: cow.purpose === 'Other' ? 'Other' : `For ${cow.purpose}`, registered: printed(cow.date),
+  location: cow.place || 'Not given', description: cow.description, marks: cow.marks, coat: cow.coat,
+  photos: Object.fromEntries(Object.entries(cow.photos).map(([view, url]) => [view, src(url)])),
+  history: cow.history.map((h, i, history) => ({ owner: h.name, how: h.how, from: printed(h.date, 'short'), to: i ? printed(history[i - 1].date, 'short') : '' })),
+  printedAt: `${printed(today())} ${timeNow()}`, printedBy, verifyUrl: verifyUrl + cow.id,
+})
+
 /** The approved A4 certificate, the same on screen, on paper and in the PDF */
 export function Certificate() {
   const { cow, tab, me, isMine, lastSync, online, src, verifyUrl } = useCow()
   const [large, setLarge] = useState(false)
   if (!cow || !isRegistered(cow)) return <Leave />
-  const content = {
-    id: cow.id, owner: cow.owner, breed: cow.breed, sex: cow.gender.toLowerCase(), status: cow.status,
-    purpose: cow.purpose === 'Other' ? 'Other' : `For ${cow.purpose}`, registered: printed(cow.date),
-    location: cow.place || 'Not given', description: cow.description, marks: cow.marks, coat: cow.coat,
-    photos: Object.fromEntries(Object.entries(cow.photos).map(([view, url]) => [view, src(url)])),
-    history: cow.history.map((h, i, history) => ({ owner: h.name, how: h.how, from: printed(h.date, 'short'), to: i ? printed(history[i - 1].date, 'short') : '' })),
-    printedAt: `${printed(today())} ${timeNow()}`, printedBy: me.name, verifyUrl: verifyUrl + cow.id,
-  }
+  const content = certificateOf(cow, me.name, verifyUrl, src)
   const print = () => printPage(`Certificate ${cow.id}`)
   return (
     <Screen nav={tab}>
-      <TopBar label={cow.id} to={`/cows/${cow.id}`} />
-      <button type="button" aria-label="Enlarge certificate" onClick={() => setLarge(true)} className="flex w-full shrink-0 flex-col gap-10 lift">
+      <TopBar label={cow.id} title={`Certificate of ${cow.id}`} to={`/cows/${cow.id}`} />
+      <button type="button" aria-label="Enlarge certificate" onClick={() => setLarge(true)} className="web-side flex w-full shrink-0 flex-col gap-10 lift">
         <CertificatePages c={content} className="w-full outline-card" />
       </button>
       <Button variant="secondary" icon="search" className="w-full" onClick={() => setLarge(true)}>Enlarge</Button>
@@ -184,6 +188,57 @@ export function Certificate() {
         </div>
       )}
       {createPortal(<div className="print-only"><CertificatePages c={content} /></div>, document.body)}
+    </Screen>
+  )
+}
+
+/** For an owner without an account: the PIN opens the certificate, it is printed one time, and then the page is empty again. */
+export function PrintOnce() {
+  const { id } = useParams()
+  const { website } = useStore()
+  const toast = useToast()
+  const [pin, setPin] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [paper, setPaper] = useState(null)
+  const [done, setDone] = useState(false)
+  useEffect(() => {
+    if (!paper) return
+    let sent = false
+    const printing = () => { sent = true }
+    // The first touch or key after the print window closes. "afterprint" is too early on some phones.
+    const back = () => { if (sent) { setPaper(null); setDone(true) } }
+    const leaving = (e) => { if (!sent) e.preventDefault() }
+    const events = [['beforeprint', printing], ['pointerdown', back], ['keydown', back], ['beforeunload', leaving]]
+    events.forEach(([name, run]) => window.addEventListener(name, run, true))
+    return () => events.forEach(([name, run]) => window.removeEventListener(name, run, true))
+  }, [paper])
+  const open = async () => {
+    if (!/^\d{6}$/.test(pin)) return toast('The PIN has 6 digits')
+    setBusy(true)
+    try {
+      const { cow, verifyUrl } = await call(null, 'certificate_once', { id, pin })
+      setPaper(certificateOf(cow, cow.owner, verifyUrl))
+    } catch (error) { toast(error.message) }
+    setPin('')
+    setBusy(false)
+  }
+  return (
+    <Screen>
+      <TopBar label="Check this cow" href={`${website}verify.php?id=${encodeURIComponent(id)}`} />
+      <Heading eyebrow="Owner without an account" title={done ? 'The PIN is used' : 'Print the certificate'}>{done ? `The certificate of ${id} was opened for printing.` : id}</Heading>
+      {!paper && !done && <>
+        <Notice tone="warning" icon="lock" title="The PIN works one time only">Prepare the printer first. On a phone you can choose “Save as PDF”.</Notice>
+        <Field label="Owner’s PIN" icon="lock" type="password" inputMode="numeric" autoComplete="off" maxLength={6} placeholder="6 digits" value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))} onKeyDown={(e) => { if (e.key === 'Enter' && !busy) open() }} />
+        <Button icon="arrow" className="w-full disabled:opacity-50" disabled={busy} onClick={open}>{busy ? 'Opening…' : 'Open the certificate'}</Button>
+        <p className="type-small text-muted">No PIN, or was it used already? Ask a Market Official at the municipal office for a new one.</p>
+      </>}
+      {paper && <>
+        <Notice tone="warning" icon="warning" title="Print it now">Do not close this page before you print. After printing, the certificate disappears and the PIN no longer works.</Notice>
+        <Button icon="download" className="w-full" onClick={() => printPage(`Certificate ${id}`)}>Print or save as PDF</Button>
+        <CertificatePages c={paper} className="w-full outline-card" />
+        {createPortal(<div className="print-only"><CertificatePages c={paper} /></div>, document.body)}
+      </>}
+      {done && <Notice icon="shield" title="Did the printing fail?">Ask a Market Official at the municipal office for a new PIN or a printed copy.</Notice>}
     </Screen>
   )
 }
@@ -213,7 +268,7 @@ export function Health() {
       <TopBar label={cow.id} to={`/cows/${cow.id}`} />
       <Heading eyebrow="Cow documents" title="Health and weight">Keep vaccinations, treatments and weights in one place.</Heading>
       {weights.length > 0 && (
-        <section className="shrink-0 rounded-15 bg-white px-14 pt-13 pb-12 outline-card">
+        <section className="web-side shrink-0 rounded-15 bg-white px-14 pt-13 pb-12 outline-card">
           <h2 className="type-section">Weight in kg</h2>
           <div className="mt-13 flex h-110 items-end justify-around gap-8 border-b border-line">
             {weights.map((w, i) => (
@@ -242,7 +297,7 @@ export function Health() {
   )
 }
 
-const howTo = { Brand: 'Draw the brand with your finger.', Scar: 'Draw a line along the scar.', Cowlick: 'Tap the place of the cowlick.', 'Slit ear': 'Tap the ear with the slit.' }
+const howTo = { Brand: 'Draw the brand with your finger or the mouse.', Scar: 'Draw a line along the scar.', Cowlick: 'Tap the place of the cowlick.', 'Slit ear': 'Tap the ear with the slit.' }
 
 /** Marks drawn here appear on the certificate */
 export function Form53() {
@@ -279,27 +334,27 @@ export function Form53() {
   const stop = () => { drawing.current = false }
   const undo = () => { setSide(marks.at(-1).side); setMarks(marks.slice(0, -1)) }
   const own = marks.filter((m) => m.side === side)
-  const coat = cow.coat && Object.fromEntries(Object.entries(cow.coat).map(([key, look]) => [key, { ...look, patches: look.patches.filter((p) => !wrong.includes(p.id)) }]))
-  const patches = coat?.[side]?.patches ?? []
+  const coat = cow.coat && Object.fromEntries(Object.entries(cow.coat).map(([key, look]) => [key, { ...look, patches: look.patches.filter((p) => !wrong.includes(p.id)), marks: (look.marks ?? []).filter((m) => !wrong.includes(m.id)) }]))
+  const found = [...(coat?.[side]?.marks ?? []), ...(coat?.[side]?.patches ?? [])]
   return (
     <Screen nav={tab}>
       <TopBar label={cow.id} to={`/cows/${cow.id}`} />
       <Heading eyebrow="Cow documents" title="Form 53 marks">These marks are printed on the certificate.</Heading>
       <ChipPicker label="Side of the cow" options={['Right', 'Left']} value={side} onChange={setSide} />
       <p className="type-strong">{SIDES[side]}</p>
-      <div className="shrink-0 rounded-16 bg-white p-8 outline-card">
+      <div className="web-side shrink-0 rounded-16 bg-white p-8 outline-card">
         <CowDrawing side={side} marks={marks} coat={coat} onPointerDown={start} onPointerMove={move} onPointerUp={stop} onPointerCancel={stop} className="block w-full cursor-crosshair touch-none" />
       </div>
       <ChipPicker label="Mark" options={MARKS} value={tool} onChange={setTool} />
       <p className="type-small text-muted">{howTo[tool]}</p>
       {own.length > 0 && <InfoCard rows={own.map((m) => [m.tool, bodyPart(pointsOf(m), side)])} />}
-      {patches.length > 0 && <>
-        <SectionTitle small>Coat patches found by the AI</SectionTitle>
-        <p className="type-small text-muted">Remove a patch that is only a shadow or dirt.</p>
-        {patches.map((p) => (
-          <div key={p.id} className="flex shrink-0 items-center gap-10 rounded-13 bg-white py-6 pr-6 pl-13 outline-card">
+      {found.length > 0 && <>
+        <SectionTitle small>Marks and coat patches found by the AI</SectionTitle>
+        <p className="type-small text-muted">Remove what is only a shadow or dirt.</p>
+        {found.map((p) => (
+          <div key={p.id} className="web-cell flex shrink-0 items-center gap-10 rounded-13 bg-white py-6 pr-6 pl-13 outline-card">
             <span className="size-20 shrink-0 rounded-5 outline-card" style={{ background: p.color }} aria-hidden="true" />
-            <p className="type-small flex-1">{p.name}, {p.area} · {p.percent}%</p>
+            <p className="type-small flex-1">{p.name}, {p.area}{p.percent && ` · ${p.percent}%`}</p>
             <IconButton icon="close" label={`Remove: ${p.name}, ${p.area}`} onClick={() => setWrong([...wrong, p.id])} />
           </div>
         ))}

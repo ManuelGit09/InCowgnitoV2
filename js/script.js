@@ -7,9 +7,9 @@ document.addEventListener('DOMContentLoaded', function() {
     
     // Mobile menu toggle
     const hamburger = document.querySelector('.hamburger');
+    const navMenu = document.querySelector('.nav-menu');
     if (hamburger) {
         hamburger.addEventListener('click', function() {
-            const navMenu = document.querySelector('.nav-menu');
             this.classList.toggle('active');
             navMenu.classList.toggle('active');
         });
@@ -173,24 +173,16 @@ function setupFormValidation() {
     });
 }
 
+/** Eye button beside a password. Every page uses this one, so nothing else may switch the field too. */
 function setupPasswordToggle() {
-    const togglePasswordBtns = document.querySelectorAll('.toggle-password');
-    togglePasswordBtns.forEach(btn => {
-        btn.addEventListener('click', function() {
-            const passwordField = this.previousElementSibling;
-            const icon = this.querySelector('i');
-            
-            if (passwordField.type === 'password') {
-                passwordField.type = 'text';
-                icon.classList.remove('fa-eye');
-                icon.classList.add('fa-eye-slash');
-            } else {
-                passwordField.type = 'password';
-                icon.classList.remove('fa-eye-slash');
-                icon.classList.add('fa-eye');
-            }
-        });
-    });
+    document.querySelectorAll('.toggle-password').forEach((button) => button.addEventListener('click', () => {
+        const field = button.parentElement.querySelector('input'), show = field.type === 'password';
+        field.type = show ? 'text' : 'password';
+        button.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+        const icon = button.querySelector('i');
+        icon.classList.toggle('fa-eye', !show);
+        icon.classList.toggle('fa-eye-slash', show);
+    }));
 }
 
 // ============================================

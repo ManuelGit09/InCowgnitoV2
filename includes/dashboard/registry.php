@@ -58,6 +58,9 @@
                 <button id="addPhotoBtn" class="cowpy-view-btn" style="width: 100%;" onclick="addPhoto()" disabled>
                     <i class="fas fa-camera"></i> Add a photo
                 </button>
+                <button id="removePhotosBtn" class="cowpy-view-btn" style="width: 100%; margin-top: 8px;" onclick="removePhotos()">
+                    <i class="fas fa-trash"></i> Remove all photos
+                </button>
                 <div id="photoLabel" style="color: #666; font-size: 11px; margin-top: 10px;">No photo added</div>
             </div>
 

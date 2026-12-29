@@ -13,6 +13,7 @@ export async function call(token, action, body = {}, seconds = 25) {
   const stop = new AbortController()
   const timer = setTimeout(() => stop.abort(), seconds * 1000)
   let answer
+  if (!phone && sessionStorage.getItem('web') === '1') body = { ...body, web: true } // for the action history: done on the website
   try {
     if (phone) answer = await phone.ask(`${SITE}api/`, token, { action, ...body }, seconds)
     else answer = await (await fetch(`${SITE}api/`, {

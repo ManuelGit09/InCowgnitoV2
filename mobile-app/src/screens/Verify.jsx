@@ -12,6 +12,7 @@ import { useToast } from '../components/Toast.jsx'
 import { CowPhoto, useFile } from '../components/Photo.jsx'
 import { photoFrom } from '../api.js'
 import { cowInQr, useQrCamera } from '../qr.js'
+import { useWebsite } from '../components/Website.jsx'
 import { timeNow, today, useStore } from '../store.jsx'
 
 export function VerifyOwnership() {
@@ -62,6 +63,7 @@ export function VerifyOwnership() {
 export function EnterReference() {
   const navigate = useNavigate()
   const toast = useToast()
+  const web = useWebsite()
   const [id, setId] = useState('')
   const check = () => {
     const ref = id.trim().toUpperCase()
@@ -69,11 +71,11 @@ export function EnterReference() {
     navigate(`/verify/result/${ref}`)
   }
   return (
-    <Screen actions={<Button icon="arrow" onClick={check}>Check reference</Button>}>
+    <Screen actions={<><Button icon="arrow" onClick={check}>Check reference</Button>{web && <Button variant="secondary" icon="scan" to="/verify">Scan a QR code instead</Button>}</>}>
       <TopBar label="Ownership verification" to="/verify" />
       <Heading eyebrow="Digital ownership registry" title="Enter a reference">Type the reference number printed on the receipt or certificate.</Heading>
       <Field label="Reference number" icon="qr" placeholder="COW-2026-0000" autoCapitalize="characters" value={id} onChange={(e) => setId(e.target.value)} />
-      <Notice icon="shield" title="What you will see">Your own cow opens its certificate. Other owners’ names are partly hidden, for example JU*N D.</Notice>
+      <Notice icon="shield" title="What you will see">Your own cow opens its certificate. For other cows: if it is registered and verified, its purpose, and where and when it was registered.</Notice>
     </Screen>
   )
 }
@@ -83,8 +85,6 @@ export function VerificationResult() {
   const { act } = useStore()
   const [cow, setCow] = useState(undefined) // undefined: still asking, null: not found
   const [failed, setFailed] = useState(false)
-  const [pin, setPin] = useState('')
-  const [open, setOpen] = useState(null)
   useEffect(() => {
     let here = true
     setCow(undefined)
@@ -108,6 +108,9 @@ export function VerificationResult() {
       <Button variant="secondary" icon="scan" to="/verify" className="w-full">Scan another QR</Button>
     </Screen>
   )
+  const yes = cow.registered ? 'Yes' : 'Not yet'
+  const facts = [['Registered', yes], ['Verified by an official', yes], ['Status', cow.status], ['Purpose', cow.purpose || 'Not given'],
+    [cow.registered ? 'Registered at' : 'Sent to', cow.where], [cow.registered ? 'Registered on' : 'Sent on', cow.date]]
   // The owner's own QR code opens the certificate.
   if (own && cow.registered) return <Navigate to={`/cows/${cow.id}/certificate`} replace />
   // A pending cow shows its status only, never the owner or the certificate.
@@ -115,43 +118,29 @@ export function VerificationResult() {
     <Screen nav="verify">
       <TopBar label="Ownership verification" to="/verify" />
       <Heading eyebrow="Registration status" title="Not registered yet">This cow is not verified. Do not use the receipt as proof of ownership.</Heading>
-      <InfoCard rows={[['Reference', cow.id], ['Status', cow.status]]} />
+      <InfoCard rows={[['Reference', cow.id], ...facts]} />
       <div><StatusChip status={cow.status} /></div>
       {full && <ListRow icon="doc" title="Open the registration" to={`/cows/${cow.id}`}>{cow.owner}</ListRow>}
       <Button variant="secondary" icon="scan" to="/verify" className="w-full">Scan another QR</Button>
     </Screen>
   )
-  const checkPin = async () => {
-    const a = await act('pin_open', { id: cow.id, pin })
-    if (a) setOpen(a.details)
-    else setPin('')
-  }
-  const rows = [['Registered owner', cow.owner], ['Ownership status', cow.status === 'Active' ? 'Active ownership' : 'Inactive']]
-  if (full) rows.push(['Certificate', cow.cert || 'Not given'])
-  if (open && !full) rows.push(['Purpose', open.purpose], ['Registration date', open.date])
-  rows.push(['Verified on', `${today()}, ${timeNow()}`])
+  const rows = [...(full ? [['Registered owner', cow.owner], ['Certificate', cow.cert || 'Not given']] : []), ...facts, ['Checked on', `${today()}, ${timeNow()}`]]
   return (
     <Screen nav="verify">
       <TopBar label="Ownership verification" to="/verify" />
-      <Heading eyebrow="Registry match" title="Ownership verified">The certificate matches the current registry record.</Heading>
+      <Heading eyebrow="Registry match" title="Registered and verified">This cow is in the current registry record.</Heading>
       <section className="bg-hero relative flex h-156 shrink-0 flex-col items-start rounded-20 px-16 pt-17.5 text-white">
         <Chip tone="cream" icon="shield">CERTIFICATE VALID</Chip>
         <Eyebrow className="mt-10.5 text-blush">Registration ID</Eyebrow>
         <p className="mt-10 text-[29px] leading-35 font-bold">{cow.id}</p>
-        <p className="type-body mt-10 text-blush">{cow.breed} · {cow.gender}</p>
+        <p className="type-body mt-10 text-blush">{full ? `${cow.breed} · ${cow.gender}` : 'Digital cattle registry'}</p>
         <Icon name="shield" size={30.5} className="absolute top-17 right-21" />
       </section>
-      <SectionTitle>Current ownership</SectionTitle>
+      <SectionTitle>Registration</SectionTitle>
       <InfoCard rowHeight={35} rows={rows} />
       {full && <Button icon="download" className="w-full" to={`/cows/${cow.id}/certificate`}>Print for the owner</Button>}
-      <CowPhoto cow={cow} alt={`Registered photo of ${cow.id}`} className="h-150 w-full shrink-0 rounded-16" />
-      {!full && !open && <Notice icon="lock" title="The name is partly hidden">Only the owner and Market Officials can see the full name or open the certificate.</Notice>}
-      {!full && !open && (
-        <div className="flex items-end gap-8">
-          <Field label="Owner’s PIN (optional)" icon="lock" className="flex-1" inputMode="numeric" maxLength={6} placeholder="6 digits" value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))} />
-          <Button variant="soft" className="h-48! px-18" onClick={checkPin}>Open</Button>
-        </div>
-      )}
+      {full && <CowPhoto cow={cow} alt={`Registered photo of ${cow.id}`} className="web-side web-photo h-150 w-full shrink-0 rounded-16" />}
+      {!full && <Notice icon="lock" title="Some details are private">Only the owner and Market Officials can see the owner’s name, the photos and the certificate.</Notice>}
       <Button variant="secondary" icon="scan" to="/verify" className="w-full">Scan another QR</Button>
     </Screen>
   )

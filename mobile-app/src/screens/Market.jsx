@@ -10,6 +10,7 @@ import { InfoCard, ListRow, Notice } from '../components/Cards.jsx'
 import { useToast } from '../components/Toast.jsx'
 import { CowPhoto } from '../components/Photo.jsx'
 import { ChipPicker, Empty, Sheet } from '../components/Extra.jsx'
+import { useWebsite } from '../components/Website.jsx'
 import { peso, today, useStore } from '../store.jsx'
 
 const VerifiedOwner = (props) => <Chip tone="white" icon="shield" {...props}>Verified owner</Chip>
@@ -46,6 +47,7 @@ function ListingCard({ item }) {
 export function Marketplace() {
   const navigate = useNavigate()
   const { listings, me } = useStore()
+  const web = useWebsite()
   const [panel, setPanel] = useState(false)
   const [search, setSearch] = useState('')
   const [breed, setBreed] = useState('')
@@ -55,7 +57,10 @@ export function Marketplace() {
     && `${l.title} ${l.city} ${l.province}`.toLowerCase().includes(search.trim().toLowerCase()))
   return (
     <Screen nav="market" gap={11} wide>
-      <TopBar action={(
+      <TopBar action={web ? <>
+        <Button variant="soft" icon="heart" to="/market/saved" className="px-18">Saved</Button>
+        <Button variant="gold" icon="plus" to="/sell" className="px-18">Sell a cow</Button>
+      </> : (
         <div className="flex gap-8">
           <IconButton icon="message" label="Messages" onClick={() => navigate('/chats')} />
           <IconButton icon="heart" label="Saved listings" onClick={() => navigate('/market/saved')} />
@@ -69,11 +74,11 @@ export function Marketplace() {
         <FilterChip label="Price range" options={Object.keys(priceRanges)} value={price} onChange={setPrice} />
       </div>
       <SectionTitle aside={<span className="type-small font-semibold text-maroon">{found.length} {found.length === 1 ? 'listing' : 'listings'}</span>}>Available cattle</SectionTitle>
-      <div className="grid gap-11 md:grid-cols-2">
+      <div className="web-cards grid gap-11 md:grid-cols-2">
         {found.map((item) => <ListingCard key={item.id} item={item} />)}
       </div>
       {!found.length && <p className="type-body text-muted">No listings match your search.</p>}
-      {me.role === 'farmer' && <Button variant="secondary" icon="plus" to="/sell" className="w-full">Sell a cow</Button>}
+      {me.role === 'farmer' && !web && <Button variant="secondary" icon="plus" to="/sell" className="w-full">Sell a cow</Button>}
       {panel && (
         <Sheet title="Filter listings" onClose={() => setPanel(false)}>
           <p className="type-label">Breed</p>
@@ -112,7 +117,7 @@ function ListingPage({ item }) {
   return (
     <Screen nav="market" gap={10}>
       <TopBar label="Marketplace" to="/market" action={<IconButton icon="heart" label="Save listing" onClick={save} />} />
-      <div className="relative shrink-0 overflow-hidden rounded-16">
+      <div className="web-side relative shrink-0 overflow-hidden rounded-16">
         <CowPhoto cow={item} alt={item.title} className="aspect-[346/198] w-full" />
         <VerifiedOwner className="absolute top-10 left-10" />
       </div>
@@ -164,7 +169,7 @@ export function Conversation() {
       )
       : <p className="type-small flex-1 py-10 text-center text-muted">Saved chat. You can read it, but sending needs internet.</p>
     }>
-      <TopBar label={other} to={id ? `/market/${id}` : '/chats'} />
+      <TopBar label={other} from={id ? 'Listing' : 'Messages'} to={id ? `/market/${id}` : '/chats'} />
       {listing && (
         <Link to={`/market/${listing.id}`} className="flex h-71 shrink-0 items-center gap-10 rounded-15 bg-white px-9 text-left outline-card">
           <CowPhoto cow={listing} className="h-53 w-61 shrink-0 rounded-9" />
@@ -178,23 +183,24 @@ export function Conversation() {
         const { own } = m
         return [
           m.day !== chat.messages[i - 1]?.day && <Eyebrow key={m.day} className="text-center text-maroon-soft">{m.day === today() ? 'Today' : m.day}</Eyebrow>,
-          <div key={i} className={`w-fit max-w-[79.2%] min-w-100 rounded-16 px-12 pt-12 pb-13 ${own ? 'self-end bg-maroon text-white' : 'bg-blush'}`}>
+          <div key={i} className={`w-fit max-w-[79.2%] min-w-100 rounded-16 px-12 pt-12 pb-13 ${own ? 'justify-self-end self-end bg-maroon text-white' : 'bg-blush'}`}>
             <p className="type-body break-words">{m.text}</p>
             <time className={`mt-4 block text-[10px] leading-12 font-medium ${own ? 'text-blush' : 'text-muted'}`}>{m.time}</time>
           </div>,
         ]
       })}
-      <span ref={end} />
+      <span ref={end} className="scroll-mb-80" />
     </Screen>
   )
 }
 
 export function Chats() {
+  const web = useWebsite()
   const { chats: mine } = useStore()
   return (
     <Screen nav="market">
       <TopBar label="Marketplace" to="/market" />
-      <Heading eyebrow="Buyers and sellers" title="Messages">Your chats are saved on this phone, so you can read them offline.</Heading>
+      <Heading eyebrow="Buyers and sellers" title="Messages">{web ? 'Your conversations with buyers and sellers.' : 'Your chats are saved on this phone, so you can read them offline.'}</Heading>
       {mine.map((c) => <ListRow key={c.id} icon="message" title={c.name} to={`/chats/${c.id}`}>{c.messages.at(-1)?.text ?? c.title}</ListRow>)}
       {!mine.length && <Empty icon="message" title="No messages yet">Open a listing and choose Message seller.</Empty>}
     </Screen>
@@ -208,8 +214,8 @@ export function SavedListings() {
     <Screen nav="market" wide>
       <TopBar label="Marketplace" to="/market" />
       <Heading eyebrow="Verified cattle market" title="Saved listings">Cattle you want to look at again.</Heading>
-      <div className="grid gap-11 md:grid-cols-2">{found.map((item) => <ListingCard key={item.id} item={item} />)}</div>
-      {!found.length && <Empty icon="heart" title="Nothing saved yet">Tap the heart on a listing to keep it here.</Empty>}
+      <div className="web-cards grid gap-11 md:grid-cols-2">{found.map((item) => <ListingCard key={item.id} item={item} />)}</div>
+      {!found.length && <Empty icon="heart" title="Nothing saved yet">Press the heart on a listing to keep it here.</Empty>}
     </Screen>
   )
 }
@@ -238,8 +244,8 @@ export function SellCow() {
       {cow && <>
         <SelectField label="Cow" options={free.map((c) => c.id)} value={pick} onChange={(e) => setPick(e.target.value)} />
         <Field label="Price in pesos" placeholder="e.g. 58000" inputMode="numeric" {...set('price')} />
-        <div className="grid grid-cols-2 gap-8"><Field label="Age" placeholder="e.g. 2 years" {...set('age')} /><Field label="Weight in kg" placeholder="e.g. 310" inputMode="numeric" {...set('weight')} /></div>
-        <div className="grid grid-cols-2 gap-8"><Field label="City" placeholder="e.g. Tarlac City" {...set('city')} /><Field label="Province" placeholder="e.g. Tarlac" {...set('province')} /></div>
+        <div className="web-cell grid grid-cols-2 gap-8"><Field label="Age" placeholder="e.g. 2 years" {...set('age')} /><Field label="Weight in kg" placeholder="e.g. 310" inputMode="numeric" {...set('weight')} /></div>
+        <div className="web-cell grid grid-cols-2 gap-8"><Field label="City" placeholder="e.g. Tarlac City" {...set('city')} /><Field label="Province" placeholder="e.g. Tarlac" {...set('province')} /></div>
         <Notice icon="shield" title="Buyers see “Verified owner”">Your cow’s registration is approved, so the badge is added for you.</Notice>
       </>}
     </Screen>

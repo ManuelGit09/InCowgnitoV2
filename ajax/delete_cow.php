@@ -92,6 +92,8 @@ if (connectedToApp()) {
         echo json_encode(['success' => false, 'error' => $problem]);
         exit();
     }
+    $actor = one('SELECT * FROM users WHERE id = ?', [$user_id]);
+    $done = fn (string $what, string $old, string $new) => logAction($actor, 'cow', $what, $cow_display_id, $actor['full_name'], ['Record' => [$old, $new]]);
     if ($action !== 'restore') q('UPDATE listings SET active = 0 WHERE cow_registration_id = ?', [$cow_registration_id]);
 }
 
@@ -114,6 +116,7 @@ switch($action) {
         // Permanently delete
         $delete_sql = "DELETE FROM cow_registrations WHERE id = '$cow_registration_id' AND user_id = '$user_id_esc'";
         if(mysqli_query($conn, $delete_sql)) {
+            if (isset($done)) $done($rules['approval'] === 'approved' ? 'Deleted a cow' : 'Withdrew a registration', $rules['approval'] === 'approved' ? 'Approved' : APPROVALS[$rules['approval']], 'Deleted');
             echo json_encode([
                 'success' => true,
                 'message' => 'Cow permanently deleted from system',
@@ -153,6 +156,7 @@ if(isset($new_status)) {
                            '$history_note'
                        )";
         mysqli_query($conn, $history_sql);
+        if (isset($done)) $done("Changed a cow to $new_status", ucfirst($current_status), ucfirst($new_status));
         
         echo json_encode([
             'success' => true,

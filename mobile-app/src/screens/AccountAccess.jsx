@@ -5,6 +5,7 @@ import Icon from '../components/Icon.jsx'
 import { Heading, TopBar } from '../components/Heading.jsx'
 import { LogoRow } from '../components/Logo.jsx'
 import { Field } from '../components/Field.jsx'
+import AddressFields from '../components/AddressFields.jsx'
 import { IconTile, Notice } from '../components/Cards.jsx'
 import { useToast } from '../components/Toast.jsx'
 import { useLocation, useNavigate } from 'react-router-dom'
@@ -18,15 +19,17 @@ export function SignUp() {
   const toast = useToast()
   const navigate = useNavigate()
   const [form, setForm] = useState({ email: '', password: '', again: '' })
+  const [address, setAddress] = useState({ placeCode: '', street: '' })
   const [busy, setBusy] = useState(false)
   const set = (key) => ({ value: form[key], onChange: (e) => setForm({ ...form, [key]: e.target.value }) })
   const { act } = useStore()
   const official = type === 'Market Official'
   const create = async () => {
     if (!name.trim() || !form.email.trim() || !form.password) return toast('Fill in all the details')
+    if (!address.placeCode) return toast('Choose your barangay')
     if (form.password !== form.again) return toast('The passwords are not the same')
     setBusy(true)
-    const done = await act('signup', { name, type, email: form.email, password: form.password })
+    const done = await act('signup', { name, type, email: form.email, password: form.password, place_code: address.placeCode, street: address.street })
     setBusy(false)
     if (done) navigate('/signup/done', { state: { official } })
   }
@@ -52,6 +55,8 @@ export function SignUp() {
       </div>
       <Field label="Full name" icon="user" placeholder="e.g. Maria Reyes" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} />
       <Field label="Email" icon="mail" type="email" placeholder="name@example.com" autoComplete="email" {...set('email')} />
+      <AddressFields value={address} onChange={setAddress} />
+      <p className="type-small text-muted">Used for the map of cattle. Only you and Market Officials can see it.</p>
       <Field label="Password" icon="lock" type="password" placeholder="At least 8 characters" autoComplete="new-password" {...set('password')} />
       <Field label="Confirm password" icon="lock" type="password" placeholder="Re-enter your password" autoComplete="new-password" {...set('again')} />
       {official

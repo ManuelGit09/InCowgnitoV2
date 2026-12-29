@@ -6,6 +6,7 @@ import { Chip } from './Chip.jsx'
 import { Heading, IconButton, TopBar } from './Heading.jsx'
 import { IconTile } from './Cards.jsx'
 import { useFile } from './Photo.jsx'
+import { useWebsite } from './Website.jsx'
 import { homeOf, useStore } from '../store.jsx'
 
 const statusLook = {
@@ -28,7 +29,7 @@ export function Sheet({ title, onClose, children }) {
     return () => window.removeEventListener('keydown', close)
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <div className="fixed inset-0 z-40 flex items-end justify-center bg-maroon-dark/50" onClick={onClose}>
+    <div className="sheet fixed inset-0 z-40 flex items-end justify-center bg-maroon-dark/50" onClick={onClose}>
       <div ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} onClick={(e) => e.stopPropagation()}
         className="flex max-h-[85dvh] w-full max-w-480 flex-col gap-13 overflow-y-auto rounded-t-[24px] bg-paper px-22 pt-20 pb-25 text-ink outline-none">
         <div className="flex items-center justify-between">
@@ -104,9 +105,18 @@ export function QrCode({ value, size = 120 }) {
   )
 }
 
+/** On or off, with one line of explanation */
+export const Switch = ({ label, on, onChange, children }) => (
+  <button type="button" role="switch" aria-checked={on} onClick={() => onChange(!on)} className="flex min-h-64 w-full shrink-0 items-center gap-14 rounded-15 bg-white px-14 py-11 text-left outline-card">
+    <span className="flex min-w-0 flex-1 flex-col gap-3"><span className="type-strong">{label}: {on ? 'On' : 'Off'}</span><span className="type-small text-muted">{children}</span></span>
+    <span aria-hidden="true" className={`flex h-28 w-48 shrink-0 items-center rounded-full p-3 ${on ? 'justify-end bg-maroon' : 'bg-muted'}`}><span className="size-22 rounded-full bg-white" /></span>
+  </button>
+)
+
 /** Shown in place of any screen that needs internet */
 export function NeedsInternet() {
   const { me } = useStore()
+  const web = useWebsite()
   return (
     <Screen nav="none">
       <TopBar />
@@ -114,7 +124,7 @@ export function NeedsInternet() {
       <Empty icon="sync" title="Still available without internet">
         {me.role === 'farmer' ? 'Register a cow, and open your saved cows, certificates and chats.' : 'Register a cow for a farmer. It will sync when you reconnect.'}
       </Empty>
-      <Button to={homeOf(me.role)} className="w-full">Back to Home</Button>
+      {!web && <Button to={homeOf(me.role)} className="w-full">Back to Home</Button>}
     </Screen>
   )
 }

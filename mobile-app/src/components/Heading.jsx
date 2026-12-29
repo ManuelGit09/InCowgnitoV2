@@ -33,13 +33,17 @@ export function IconButton({ icon, label, tone = 'blush', className = '', ...pro
   )
 }
 
-/** Back button with the name of the previous screen. Goes to the user's home page unless told otherwise. */
-export function TopBar({ label = 'Home', to, dark = false, action }) {
+/**
+ * Back button with the name of the previous screen. Goes to the user's home page unless told otherwise.
+ * href: a page of the website instead of a screen. title and from are for the website: the name of a page without a Heading, and of the page it goes back to.
+ */
+export function TopBar({ label = 'Home', to, href, dark = false, action, title, from }) { // eslint-disable-line no-unused-vars
   const navigate = useNavigate()
-  const { me } = useStore()
+  const { me, fromWebsite } = useStore()
+  if (fromWebsite && !to && !href) return action ? <div className="flex justify-end">{action}</div> : null // the website has no Home button
   return (
     <div className="flex h-44 shrink-0 items-center gap-10">
-      <IconButton icon="back" label={`Back to ${label}`} tone={dark ? 'dark' : 'blush'} onClick={() => navigate(to ?? homeOf(me?.role))} />
+      <IconButton icon="back" label={`Back to ${label}`} tone={dark ? 'dark' : 'blush'} onClick={() => (href ? location.assign(href) : navigate(to ?? homeOf(me?.role)))} />
       <span className={`type-strong flex-1 ${dark ? 'text-white' : 'text-maroon'}`}>{label}</span>
       {action}
     </div>

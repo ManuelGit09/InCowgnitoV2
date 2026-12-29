@@ -17,7 +17,10 @@ $steps = [
     "ALTER TABLE users
         ADD COLUMN IF NOT EXISTS status ENUM('active','pending','suspended') NOT NULL DEFAULT 'active',
         ADD COLUMN IF NOT EXISTS phone VARCHAR(40) DEFAULT NULL,
-        ADD COLUMN IF NOT EXISTS place VARCHAR(190) DEFAULT NULL",
+        ADD COLUMN IF NOT EXISTS place VARCHAR(255) DEFAULT NULL,
+        ADD COLUMN IF NOT EXISTS place_code CHAR(10) DEFAULT NULL,
+        ADD COLUMN IF NOT EXISTS street VARCHAR(90) DEFAULT NULL",
+    "ALTER TABLE users MODIFY place VARCHAR(255) DEFAULT NULL",
 
     // Cows: approval, owners without an account, marks, PIN
     "ALTER TABLE cow_registrations MODIFY user_id INT NULL",
@@ -28,7 +31,8 @@ $steps = [
         ADD COLUMN IF NOT EXISTS decided_at DATETIME DEFAULT NULL,
         ADD COLUMN IF NOT EXISTS entered_by INT DEFAULT NULL,
         ADD COLUMN IF NOT EXISTS owner_name VARCHAR(150) DEFAULT NULL,
-        ADD COLUMN IF NOT EXISTS owner_place VARCHAR(190) DEFAULT NULL,
+        ADD COLUMN IF NOT EXISTS owner_place VARCHAR(255) DEFAULT NULL,
+        ADD COLUMN IF NOT EXISTS owner_place_code CHAR(10) DEFAULT NULL,
         ADD COLUMN IF NOT EXISTS owner_phone VARCHAR(40) DEFAULT NULL,
         ADD COLUMN IF NOT EXISTS purpose VARCHAR(50) DEFAULT NULL,
         ADD COLUMN IF NOT EXISTS certificate_type VARCHAR(10) DEFAULT NULL,
@@ -38,6 +42,7 @@ $steps = [
         ADD COLUMN IF NOT EXISTS pin_tries TINYINT NOT NULL DEFAULT 0,
         ADD COLUMN IF NOT EXISTS pin_locked_until DATETIME DEFAULT NULL,
         ADD COLUMN IF NOT EXISTS app_ref VARCHAR(40) DEFAULT NULL",
+    "ALTER TABLE cow_registrations MODIFY owner_place VARCHAR(255) DEFAULT NULL",
     "ALTER TABLE cow_registrations ADD UNIQUE INDEX IF NOT EXISTS uq_app_ref (app_ref)",
     "ALTER TABLE ownership_history MODIFY user_id INT NULL",
 
@@ -107,4 +112,5 @@ if ($first) {
     mysqli_query($conn, "UPDATE cow_registrations SET approval = 'approved', entered_by = user_id");
     echo mysqli_affected_rows($conn) . " earlier cow(s) kept as approved\n";
 }
+require __DIR__ . '/history.php';
 echo "Database '$db_name' is ready for the app\n";

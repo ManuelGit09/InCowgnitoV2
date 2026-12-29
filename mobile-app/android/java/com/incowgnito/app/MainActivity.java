@@ -13,6 +13,7 @@ import android.os.Bundle;
 import android.print.PrintAttributes;
 import android.print.PrintManager;
 import android.provider.MediaStore;
+import android.provider.Settings;
 import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
 import android.webkit.ValueCallback;
@@ -24,6 +25,7 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Toast;
 import java.io.ByteArrayInputStream;
+import java.io.File;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
@@ -32,6 +34,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import org.json.JSONException;
 import org.json.JSONObject;
 
 /**
@@ -41,8 +44,9 @@ import org.json.JSONObject;
 public class MainActivity extends Activity {
     /** Reserved by Android for pages inside an app. No real website can use this address. */
     private static final String HOME = "https://appassets.androidplatform.net";
-    private static final int CHOOSE = 1, SAVE = 2, ASK_LIVE = 3, ASK_PHOTO = 4, ASK_NOTICES = 5;
+    private static final int CHOOSE = 1, SAVE = 2, ASK_LIVE = 3, ASK_PHOTO = 4, ASK_NOTICES = 5, ASK_INSTALL = 6;
 
+    private static MainActivity shown;
     private WebView web;
     private SharedPreferences kept;
     private final ExecutorService work = Executors.newFixedThreadPool(4);
@@ -52,6 +56,7 @@ public class MainActivity extends Activity {
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
+        shown = this;
         kept = getSharedPreferences("app", MODE_PRIVATE);
         web = new WebView(this);
         web.setBackgroundColor(Color.rgb(250, 247, 247));
@@ -84,6 +89,8 @@ public class MainActivity extends Activity {
         }
         String cow = link.getLastPathSegment();
         // From a notification of ReadyCheck
+        if ("notices".equals(link.getHost())) return "#/notices";
+        if ("update".equals(link.getHost())) return "#/update";
         if ("review".equals(link.getHost())) return cow != null && cow.matches("COW-\\d{4}-\\d{3,}") ? "#/reviews/" + cow : "#/reviews";
         return "verify".equals(link.getHost()) && cow != null && cow.matches("COW-\\d{4}-\\d{3,}") ? "#/verify/result/" + cow : "";
     }
@@ -96,6 +103,7 @@ public class MainActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        if (shown == this) shown = null;
         work.shutdownNow();
         web.destroy();
         super.onDestroy();
@@ -105,8 +113,17 @@ public class MainActivity extends Activity {
 
     private void tell(String text) { runOnUiThread(() -> Toast.makeText(this, text, Toast.LENGTH_LONG).show()); }
 
+    /** Tells the update screen how far the download is, what went wrong, or that the setting changed */
+    private void updateEvent(JSONObject detail) {
+        runOnUiThread(() -> { if (!isDestroyed()) web.evaluateJavascript("dispatchEvent(new CustomEvent('app-update',{detail:" + detail + "}))", null); });
+    }
+    private void updateEvent(String key, Object value) {
+        try { updateEvent(new JSONObject().put(key, value)); } catch (JSONException e) { /* not possible with these values */ }
+    }
+    static void updateNews(String problem) { MainActivity open = shown; if (open != null) open.updateEvent("problem", problem); }
+
     private void openOutside(String address) {
-        if (!address.matches("(?i)(https?|tel|mailto):.*")) return;
+        if (!address.matches("(?i)(https?|tel|mailto|sms):.*")) return;
         try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(address))); }
         catch (ActivityNotFoundException e) { tell("No app on this phone can open this"); }
     }
@@ -114,9 +131,25 @@ public class MainActivity extends Activity {
     /** What the screens may ask. Only the screens inside the app are ever shown in this window. */
     private class Phone {
         @JavascriptInterface public String server() { return MainActivity.this.server(); }
-        @JavascriptInterface public int version() {
-            try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionCode; }
-            catch (PackageManager.NameNotFoundException e) { return 0; }
+        @JavascriptInterface public int version() { return Update.version(MainActivity.this); }
+        @JavascriptInterface public String updateState() { return Update.state(MainActivity.this); }
+        /** The first time, Android shows its own setting where the person allows this app to install updates. */
+        @JavascriptInterface public void setAutoUpdate(boolean on) {
+            Update.setAutomatic(MainActivity.this, on);
+            if (!on || Update.allowed(MainActivity.this)) { updateEvent(new JSONObject()); return; }
+            runOnUiThread(() -> {
+                try { startActivityForResult(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName())), ASK_INSTALL); }
+                catch (ActivityNotFoundException e) { Update.setAutomatic(MainActivity.this, false); updateEvent("problem", "This phone does not allow automatic updates"); }
+            });
+        }
+        @JavascriptInterface public void update(int newest) {
+            work.execute(() -> {
+                try {
+                    File file = Update.download(MainActivity.this, newest, percent -> updateEvent("percent", percent));
+                    updateEvent("percent", 100);
+                    Update.install(MainActivity.this, file, false, newest);
+                } catch (IOException e) { updateEvent("problem", "The new version could not be downloaded. Check the connection, then try again."); }
+            });
         }
         @JavascriptInterface public void setServer(String address) {
             if (address.matches("https?://[^\\s\"'<>]+/")) kept.edit().putString("server", address).commit();
@@ -139,10 +172,10 @@ public class MainActivity extends Activity {
                 try { startActivityForResult(place, SAVE); } catch (ActivityNotFoundException e) { tell("This phone cannot save files"); }
             });
         }
-        /** For Market Officials: notify when the server PC has finished checking a cow. See ReadyCheck. */
-        @JavascriptInterface public void watch(String token, String ids, boolean checking) {
+        /** Notify while the app is closed: news in the account, and for Market Officials the cows that are ready. See ReadyCheck. */
+        @JavascriptInterface public void watch(String token, String ids, boolean checking, int lastNotice) {
             runOnUiThread(() -> {
-                ReadyCheck.watch(MainActivity.this, token, ids, checking);
+                ReadyCheck.watch(MainActivity.this, token, ids, checking, lastNotice);
                 if (token.isEmpty() || Build.VERSION.SDK_INT < 33 || kept.getBoolean("asked_notices", false)) return;
                 kept.edit().putBoolean("asked_notices", true).apply();
                 requestPermissions(new String[] { Manifest.permission.POST_NOTIFICATIONS }, ASK_NOTICES);
@@ -247,6 +280,10 @@ public class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int code, int result, Intent data) {
         super.onActivityResult(code, result, data);
+        if (code == ASK_INSTALL) {
+            if (!Update.allowed(this)) Update.setAutomatic(this, false);
+            updateEvent(new JSONObject());
+        }
         if (code == CHOOSE) answerFile(result != RESULT_OK ? null : data != null && data.getData() != null ? data.getData() : PhotoFile.PLACE);
         if (code == SAVE && result == RESULT_OK && data != null && data.getData() != null) {
             try (OutputStream out = getContentResolver().openOutputStream(data.getData())) {

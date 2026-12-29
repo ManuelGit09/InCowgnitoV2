@@ -191,6 +191,7 @@ $formatted_extracted .= "Owner Brand: " . $ocr_fields['owner_brand'] . "\n";
 $formatted_extracted .= "============================================================\n";
 
 if (connectedToApp()) {
+    exit(json_encode(['success' => false, 'error' => 'This page is no longer used. Open Register again.'])); // it skipped the checks and the history
     require_once '../api/lib.php';
     if (one("SELECT 1 AS x FROM cow_registrations WHERE cow_id = ? AND approval = 'approved'", [$cow_id])) {
         echo json_encode(['success' => false, 'error' => 'An approved cow cannot be changed here']);

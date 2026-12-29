@@ -19,7 +19,7 @@ import tempfile
 
 # Import YOUR engine with YOLO models
 from cow_engine import CowAIEngine
-from coat import find_patches
+from coat import find_face, find_patches
 import same_cow
 
 app = Flask(__name__)
@@ -203,19 +203,20 @@ def analyze():
 @app.route('/api/cow/patches', methods=['POST'])
 def patches():
     """
-    Coat patches of one side, placed on the Form 53 drawing
-    Expects: { "image": "base64...", "side": "Right" or "Left" }
+    Coat patches and brands of one side, or the white forehead mark of the front photo, placed on the Form 53 drawing
+    Expects: { "image": "base64...", "side": "Right", "Left" or "Front" }
     """
     try:
         data = request.json or {}
-        side = 'Left' if data.get('side') == 'Left' else 'Right'
+        side = data.get('side') if data.get('side') in ('Left', 'Front') else 'Right'
         raw = base64.b64decode(data.get('image', '').split(',')[-1])
         image = cv2.imdecode(np.frombuffer(raw, np.uint8), cv2.IMREAD_COLOR) if raw else None
         if image is None:
             return jsonify({'success': False, 'error': 'Invalid image'}), 400
         if not engine.models.get('segmentation'):
             return jsonify({'success': False, 'error': 'yolov8n-seg.pt is not loaded'}), 503
-        return jsonify({'success': True, 'coat': find_patches(engine.models['segmentation'], image, side)})
+        coat = find_face(engine.models['segmentation'], image) if side == 'Front' else find_patches(engine.models['segmentation'], image, side)
+        return jsonify({'success': True, 'coat': coat})
     except Exception as e:
         traceback.print_exc()
         return jsonify({'success': False, 'error': str(e)}), 500

@@ -18,4 +18,4 @@ export default function Button({ children, icon, variant = 'primary', to, classN
 }
 
 /** Two or more buttons side by side in equal widths */
-export const ButtonRow = ({ children, gap = 8 }) => <div className="grid shrink-0 grid-cols-2" style={{ gap }}>{children}</div>
+export const ButtonRow = ({ children, gap = 8 }) => <div className="web-buttons grid shrink-0 grid-cols-2" style={{ gap }}>{children}</div>
