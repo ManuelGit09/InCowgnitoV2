@@ -2,6 +2,7 @@ import { useRef } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import Screen from '../components/Screen.jsx'
 import Icon from '../components/Icon.jsx'
+import { NotSentList } from '../components/NotSent.jsx'
 import { LogoRow } from '../components/Logo.jsx'
 import { IconTile } from '../components/Cards.jsx'
 import { activityOf, when } from '../activity.js'
@@ -22,6 +23,8 @@ const quickActions = [
   { icon: 'search', label: 'Search Cattle', to: '/registry' },
   { icon: 'plus', label: 'Register for a Farmer', to: '/register/owner' },
   { icon: 'users', label: 'Owners', to: '/owners' },
+  { icon: 'close', label: 'Rejected Registrations', to: '/rejected' },
+  { icon: 'chart', label: 'Trends and Charts', to: '/trends' },
 ]
 const statusStyle = {
   Pending: 'bg-[#fff0cf] text-warn',
@@ -82,7 +85,7 @@ function MonthlyChart({ monthly }) {
 }
 
 export default function OfficialDashboard() {
-  const { me, cows: all, ready, transfers, users, reports, verifiedThisWeek, online, waiting, lastSync, syncNow, logout, unread, messages } = useStore()
+  const { me, cows: all, ready, transfers, users, reports, verifiedThisWeek, online, waiting, refused, lastSync, syncNow, logout, unread, messages } = useStore()
   const cows = all.filter((c) => !c.sync)
   const late = (x) => Date.now() - x.at > TWO_DAYS
   const pending = cows.filter((c) => c.status === 'Pending review')
@@ -103,7 +106,8 @@ export default function OfficialDashboard() {
     { title: 'Owners to text or call', detail: 'They have no email', count: messages.filter((m) => m.status === 'todo').length, to: '/messages' },
     { title: 'Overdue registrations', detail: 'Pending more than 48 hours', count: pending.filter(late).length, to: '/reviews' },
     { title: 'Pending transfers', detail: 'Accepted by the buyer, waiting for you', count: moving.length, to: '/transfers' },
-    { title: 'Accounts for approval', detail: 'New Market Officials', count: users.filter((u) => u.status === 'For approval').length, to: '/users' },
+    // Only from before officials could no longer sign up
+    ...(users.some((u) => u.status === 'For approval') ? [{ title: 'Accounts for approval', detail: 'Older requests', count: users.filter((u) => u.status === 'For approval').length, to: '/users' }] : []),
     { title: 'Reports and messages', detail: 'Not answered yet', count: reports.filter((r) => !r.done).length, to: '/reports' },
   ]
   const activity = activityOf(cows, transfers).filter((a) => a.decision).slice(0, 4)
@@ -133,6 +137,7 @@ export default function OfficialDashboard() {
           <button type="button" onClick={showQueue} className="touch mt-7 flex h-44 items-center gap-7 rounded-10 bg-official-pink px-14 text-[13px] font-semibold text-official-dark">Review queue<span className="w-14 text-[14px]">↓</span></button>
         </section>
 
+        <NotSentList />
         <section className="flex flex-col gap-9">
           <div className="flex items-center justify-between"><Title>Market at a glance</Title><span className="text-[11px] leading-13 text-official-muted">Updated {lastSync}</span></div>
           <div className="grid grid-cols-2 gap-x-10 gap-y-9 md:grid-cols-4">
@@ -165,10 +170,11 @@ export default function OfficialDashboard() {
             <span className={`flex h-24 items-center gap-5 rounded-11 px-9 text-[11px] font-semibold ${online ? 'bg-[#e2f4e9] text-ok' : 'bg-[#fff0cf] text-warn'}`}><span className="size-6 rounded-full bg-current" />{online ? 'Online' : 'Offline'}</span>
           </div>
           <dl className="mt-12 grid grid-cols-2 gap-x-12 border-t border-official-line pt-11.5">
-            {[['Last synchronization', lastSync], ['Pending records', `${waiting} ${waiting === 1 ? 'record' : 'records'}`]].map(([label, value]) => (
+            {[['Last synchronization', lastSync], ['Pending records', `${waiting - refused.length} ${waiting - refused.length === 1 ? 'record' : 'records'}`]].map(([label, value]) => (
               <div key={label} className="flex flex-col gap-1.5"><dt className="text-[11px] leading-15 font-medium text-official-muted">{label}</dt><dd className="type-small font-semibold">{value}</dd></div>
             ))}
           </dl>
+          {all.filter((c) => c.sync && !c.reason).map((c) => <Link key={c.id} to={`/cows/${c.id}`} className="type-small mt-9 flex min-h-48 items-center justify-between gap-8 rounded-8 bg-paper px-9 font-semibold">{c.id} · {c.owner}<span className="text-[11px] font-medium text-official-muted">Waiting to sync</span></Link>)}
           <button type="button" disabled={!online} onClick={syncNow} className="touch mt-12 flex h-44 items-center justify-center gap-9 rounded-10 bg-official text-[13px] font-semibold text-white disabled:opacity-50"><Icon name="sync" />Sync Now</button>
         </Card>
 

@@ -16,7 +16,7 @@ if (!$me_row || ($me_row['status'] ?? 'active') !== 'active') {
     exit();
 }
 $connected = connectedToApp();
-if ($connected) require_once 'includes/roles.php';
+if ($connected) { require_once 'includes/roles.php'; yearlyCheck(); }
 $is_team = $connected && $me_row['user_type'] === 'admin'; // Market Officials
 $is_server = $is_team && onServerPc(); // the one PC with the AI
 
@@ -26,7 +26,7 @@ $sub_step = isset($_GET['step']) ? $_GET['step'] : '1';
 $view_cow_id = isset($_GET['cow_id']) ? (int) $_GET['cow_id'] : null;
 
 // Pages that only some roles may open
-if ((in_array($section, ['reviews', 'people', 'messages'], true) && !$is_team) || (in_array($section, ['notices', 'history'], true) && !$connected)) {
+if ((in_array($section, ['reviews', 'people', 'messages'], true) && !$is_team) || (in_array($section, ['notices', 'history', 'rejected'], true) && !$connected)) {
     $_SESSION['error'] = 'Your account cannot open that page.';
     header('Location: dashboard.php?section=overview');
     exit();
@@ -120,14 +120,11 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
         
         if(password_verify($current_password, $user_data['password'])) {
             if($new_password === $confirm_password) {
-                $hashed_password = password_hash($new_password, PASSWORD_DEFAULT);
-                $update_sql = "UPDATE users SET password='$hashed_password' WHERE id='$user_id'";
-                if(mysqli_query($conn, $update_sql)) {
-                    if ($connected) logAction($me_row, 'account', 'Changed their password');
+                try { // the same rules as in the app
+                    savePassword($me_row, (string) $new_password);
+                    logAction($me_row, 'account', 'Changed their password');
                     $_SESSION['success'] = "Password changed successfully!";
-                } else {
-                    $_SESSION['error'] = "Failed to change password!";
-                }
+                } catch (AppError $e) { $_SESSION['error'] = $e->getMessage(); }
             } else {
                 $_SESSION['error'] = "New passwords do not match!";
             }
@@ -207,8 +204,8 @@ $user = mysqli_fetch_assoc($result);
 $type_name = ['user' => 'Farmer / Livestock Owner', 'admin' => 'Market Official'][$user['user_type']] ?? 'User';
 // These pages are shared with the app. "?web=1" opens them with the same log-in.
 $app_pages = !$connected ? [] : [
-    'user' => [['/market', 'fa-store', 'Marketplace'], ['/chats', 'fa-comments', 'Messages'], ['/transfers', 'fa-exchange-alt', 'Transfers'], ['/claim', 'fa-receipt', 'Add a cow by receipt'], ['/verify/reference', 'fa-shield-alt', 'Verify ownership']],
-    'admin' => [['/transfers', 'fa-exchange-alt', 'Transfers'], ['/registry', 'fa-search', 'All cattle'], ['/registry/map', 'fa-map-marker-alt', 'Cattle map'], ['/owners', 'fa-users', 'Owners'], ['/reports', 'fa-flag', 'Reports and messages'], ['/verify/reference', 'fa-shield-alt', 'Verify ownership']],
+    'user' => [['/market', 'fa-store', 'Marketplace'], ['/chats', 'fa-comments', 'Messages', unreadChats((int) $user_id) ?: null], ['/transfers', 'fa-exchange-alt', 'Transfers'], ['/claim', 'fa-receipt', 'Add a cow by receipt'], ['/verify/reference', 'fa-shield-alt', 'Verify ownership']],
+    'admin' => [['/trends', 'fa-chart-line', 'Trends and charts'], ['/transfers', 'fa-exchange-alt', 'Transfers'], ['/registry', 'fa-search', 'All cattle'], ['/registry/map', 'fa-map-marker-alt', 'Cattle map'], ['/owners', 'fa-users', 'Owners'], ['/reports', 'fa-flag', 'Reports and messages'], ['/verify/reference', 'fa-shield-alt', 'Verify ownership']],
 ][$user['user_type']] ?? [];
 /** Approval shown the same way as in the app */
 function approvalChip(array $cow): string
@@ -271,7 +268,7 @@ if ($connected) $menu['history'] = ['fa-history', 'Action history', 'History', n
 if ($is_team) $menu['people'] = ['fa-user-shield', 'Accounts', 'Accounts', null];
 $menu['account'] = ['fa-user-cog', $is_team ? 'My account' : 'Account', $is_team ? 'Me' : 'Account', null];
 
-$open_line = $section === 'registry' && $view_cow_id ? 'my_cows' : $section; // a cow record belongs to My Cows
+$open_line = $section === 'registry' && $view_cow_id ? 'my_cows' : ($section === 'rejected' ? 'overview' : $section); // a cow record belongs to My Cows
 
 // If viewing a specific cow, get its data
 $view_cow = null;
@@ -346,7 +343,7 @@ if(isset($_GET['step']) && $_GET['step'] == '1' && !isset($_SESSION['step1_compl
     
     <!-- Chart.js for analytics -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-    <script src="<?php echo fresh('js/photo-choice.js'); ?>"></script>
+    <script src="<?php echo fresh('js/photo-choice.js'); ?>" data-checker="<?php echo fresh('app/photo-check.js'); ?>"></script>
     
     <link rel="stylesheet" href="<?php echo fresh('css/dashboard.css'); ?>">
     <link rel="stylesheet" href="<?php echo fresh('css/app-theme.css'); ?>">
@@ -381,8 +378,8 @@ if(isset($_GET['step']) && $_GET['step'] == '1' && !isset($_SESSION['step1_compl
                         <?php endforeach; ?>
                         <?php if($app_pages): ?>
                         <li class="nav-label"><?php echo $user['user_type'] === 'user' ? 'Buy, sell and check' : 'Office work'; ?></li>
-                        <?php foreach($app_pages as [$to, $icon, $label]): ?>
-                        <li><a href="app/?web=1#<?php echo $to; ?>"><i class="fas <?php echo $icon; ?>"></i> <?php echo $label; ?></a></li>
+                        <?php foreach($app_pages as $page): [$to, $icon, $label] = $page; ?>
+                        <li><a href="app/?web=1#<?php echo $to; ?>"><i class="fas <?php echo $icon; ?>"></i> <?php echo $label; ?><?php if(!empty($page[3])): ?> <span class="badge"><?php echo $page[3]; ?></span><?php endif; ?></a></li>
                         <?php endforeach; endif; ?>
                         <li class="logout-item"><a href="logout.php" class="logout-btn"><i class="fas fa-sign-out-alt"></i> Logout</a></li>
                     </ul>
@@ -418,7 +415,7 @@ if(isset($_GET['step']) && $_GET['step'] == '1' && !isset($_SESSION['step1_compl
                     
                     <?php if($is_team): ?><p id="readyCows" class="note" role="status" hidden></p><?php endif; ?>
                     <?php // Only inner pages have a back link. The menu opens all other pages.
-                    [$back_to, $back_name] = $section == 'registry' && $view_cow_id ? ['my_cows', 'My Cows'] : ($section == 'reviews' && isset($_GET['id']) ? ['reviews', 'Cows to approve'] : ['', '']);
+                    [$back_to, $back_name] = $section == 'registry' && $view_cow_id ? ['my_cows', 'My Cows'] : ($section == 'reviews' && isset($_GET['id']) ? ['reviews', 'Cows to approve'] : ($section == 'rejected' ? ['overview', 'Overview'] : ['', '']));
                     if($back_to): ?>
                     <a class="back-link no-print" href="dashboard.php?section=<?php echo $back_to; ?>"><i class="fas fa-arrow-left"></i> <?php echo $back_name; ?></a>
                     <?php endif; ?>
@@ -428,6 +425,7 @@ if(isset($_GET['step']) && $_GET['step'] == '1' && !isset($_SESSION['step1_compl
                     <?php elseif($section == 'people'): peoplePage($me_row); ?>
                     <?php elseif($section == 'notices'): noticesPage($me_row); ?>
                     <?php elseif($section == 'history'): historyPage($me_row); ?>
+                    <?php elseif($section == 'rejected'): rejectedPage($me_row); ?>
                     <?php elseif($section == 'messages'): messagesPage(); ?>
                     <?php elseif($is_team && $section == 'registry' && !$view_cow && (isset($_GET['owner']) || empty($_SESSION['reg_owner']))): ownerPage($me_row); ?>
                     <?php elseif($section == 'overview'): require 'includes/dashboard/overview.php'; ?>

@@ -107,13 +107,30 @@ The system looks for doubles in three ways:
 
 | It finds | What happens |
 |---|---|
-| The same photos | The cow is not sent. The person sees that it is already registered. |
-| The same certificate number, same owner | The cow is not sent. |
-| The same certificate number with another owner, or a coat that looks the same | The cow is sent, but it is marked **Registered twice?** An official must compare both. |
+| Two or more photos are the same picture as photos of a registered or waiting cow | Refused. It is not saved. |
+| The same certificate number, typed for the same owner | Refused. It is not saved. |
+| Only one photo is the same picture | Saved, with the warning **Registered twice?** An official must compare both. |
+| The same certificate number with another owner, or found later when the server reads the paper | Saved, with the warning. |
+| New photos, but the coat on the left or right side looks the same | Saved, with the warning. |
+
+Rejected cows do not count, so a rejected cow can be registered again. The certificate number compares only the digits.
+
+**A refused registration does not disappear.** In the app it stays on the home page as **was not accepted**, with the reason. Open it to see the registered cow, send it again, or remove it from the phone. On the website the form stays open and shows the reason.
+
+**All rejected registrations in one place:** press **Rejected registrations** under Quick actions on the home page of the app or the Overview of the website. It shows the cows that an official rejected, and those refused because the cow is already registered, with the reason. Officials see all of them, farmers only their own.
+
+**Who is told:** the owner (account and email, or the email that was typed), the official who sent it, and the official in charge of the registered cow. The same message is sent only once a day.
+
+**The typed email was wrong:** open the refused cow on the home page of the app, tap **Correct the owner's email**, then **Save and send**. The reason goes to the new address.
 
 **For a waiting cow,** open it. Both cows are shown next to each other. Press **Reject as a duplicate**, or tick **These are different cows** and approve it.
 
-**For two approved cows,** open **Cows to approve**, then **Registered twice?** Open the wrong one and press **Remove**. Check first which one has the right owner, breed and paper. The removed one stays in the list of rejected cows, and its certificate is no longer valid.
+**For two approved cows,** open **Cows to approve** (in the app: **Reviews**), then **Registered twice?** Open one of them. Both are compared next to each other, and what is different is coloured. Choose:
+
+- **Same cow. Keep** one of the two: keep the one with the right owner, breed and paper. The other one goes to the list of rejected cows, its certificate is no longer valid, and its owner is told.
+- **Different cows. Keep both:** write how you know it, for example that the brands are different. The warning goes away.
+
+Tick that you compared the photos and the papers, then **Save the decision**. This works on the server PC, online and in the app. If you own one of the two cows, another official must do it.
 
 The coat check can miss a cow, for example a plain white one or a photo from another angle. Always look at the paper and the cow.
 
@@ -166,11 +183,13 @@ If the page does not open on the phone, allow **Apache HTTP Server** in Windows 
 
 ### Update the app
 
-Open **Account**, then **App updates**.
+Open **Account**, then **App updates**. When nobody is logged in, press the message **New version of the app** on the log-in page.
 
-- **Automatic update on:** the phone gets each new version by itself while the app is closed. The first time, the phone asks to allow InCOWgnito to install apps. Allow it and go back. On Android 12 to 15 it installs without asking. On other phones a notification asks you to press **Install**.
-- **Automatic update off:** the phone gets a notification and the app shows a reminder, once a day, until you press **Update now**.
-- The phone must be logged in and online. Android decides when it checks, so the update can take a while after the app is closed. The download is about 14 MB.
+- **Automatic update on:** the new version is downloaded while the app is open. It is installed about one minute after you close the app. The first time, the phone asks to allow InCOWgnito to install apps. Allow it and go back.
+- **The phone does not install it by itself:** many phones (for example TECNO, Infinix and Huawei) stop closed apps to save battery, and Android 11 and older always ask. The app then shows **New version of the app: Install**. Press it once.
+- To help these phones: in the phone's settings, open the battery settings of InCOWgnito and choose **Unrestricted** or **No restrictions**.
+- **Automatic update off:** the app shows a reminder, once a day, until you press **Update now**.
+- The phone must be online. It does not have to be logged in. The download is about 14 MB, and continues where it stopped if the connection breaks.
 - Phones with a version older than 26122929 must install this version once from the download page.
 - Use only files made by `mobile-app/android/build.py` with the same signing key. Phones refuse other files.
 
@@ -210,8 +229,10 @@ Typing the reference number shows the same as scanning the QR code.
 Nobody chooses a role at log-in. The system knows it from the account.
 
 - **Farmer / Livestock Owner:** registers on the website or in the app.
-- **Market Official:** another official adds or approves them under **Accounts**. Field Staff use this same role.
-- **Forgotten password:** under **Accounts** press **New password**. Check the person's ID first. The password is shown once.
+- **Market Official:** cannot sign up. Only a Market Official can add another one: open **Accounts** on the website, or **Users** in the app, and press **Add a Market Official**. The first password is a one-time password and is shown once. Give it to the person yourself. At the first log-in they must choose their own. Field Staff use this same role.
+- **Forgotten password:** the person presses **Forgot password?** on the log-in page of the website or the app. A link is sent to the email of the account. It works once, for one hour. The page says if no account uses the email, and if the email could not be sent.
+- **No access to the email:** the person comes to the office. Check their ID, then press **New password** under **Accounts** on the website, or open the person under **Users** in the app and press **Give a one-time password**. Look at the name and email, tick the box and confirm. The password is shown once and works for 24 hours. When the person logs in with it, they must choose their own password.
+- **Wrong account, or pressed by accident:** press **Cancel** under the password, or later in the list of accounts. The person's old password keeps working until they choose a new one, so nothing changes for them.
 
 An official can approve a cow that they registered, but not a cow that they own. If officials own cows, keep at least two officials.
 
@@ -285,7 +306,7 @@ This part is for a technician. Use only **one** server PC at a time.
 
 ```
 py -3.11 -m venv venv
-venv\Scripts\python.exe -m pip install flask==3.1.2 flask-cors==6.0.2 google-generativeai==0.8.6 numpy==1.26.4 opencv-python==4.8.1.78 pillow==12.1.1 python-dotenv==1.2.4 reportlab==4.4.9 torch==2.5.1 transformers==5.1.0 ultralytics==8.4.14
+venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
 
 4. Start Apache and MySQL. Create an empty database named `new_thesis_db` in phpMyAdmin, then restore your backup (part 7). Then run `C:\xampp\php\php.exe database\migrate.php` once. Run it again after each update of the project files. It keeps all records.
@@ -293,6 +314,20 @@ venv\Scripts\python.exe -m pip install flask==3.1.2 flask-cors==6.0.2 google-gen
 6. Double-click `start_apis.bat` in the project folder. It opens the InCOWgnito window and puts the icon on the desktop. The first start needs internet, because the description model is downloaded once.
 
 To change the app itself, see `mobile-app/README.md`.
+
+### Password of the database
+
+The records are in the database `new_thesis_db`. Its password is in the `.env` file (`DB_USER` and `DB_PASSWORD`), never in the code.
+
+| Account | For |
+| --- | --- |
+| `incowgnito` | The website and the app. It opens only the InCOWgnito records |
+| `incowgnito_admin` | Your log-in for <http://localhost/phpmyadmin>. It opens all databases on this PC |
+
+- Both have the same password now. To change it: in phpMyAdmin open **User accounts**, change it for the account under all three hosts (`localhost`, `127.0.0.1`, `::1`). For `incowgnito`, also change `DB_PASSWORD` in `.env`, then press **Stop** and **Start**.
+- On a new server PC: make the account `incowgnito` in phpMyAdmin with all rights on `new_thesis_db`, then write both lines in `.env`. Without these lines the system uses the standard account of XAMPP.
+- The standard account `root` still has no password, because another project on this PC uses it. phpMyAdmin refuses it, but a program on this PC can still use it.
+- The old phpMyAdmin settings are in `C:\xampp\phpmyadmin_config_before_2026-12-30.php`.
 
 ## 10. Messages to owners and action history
 
@@ -318,7 +353,21 @@ Emails that were waiting are sent then. An email that cannot be sent is tried ag
 
 **The owner did not get the email:** open **Messages to owners**. **Sent** means that Gmail took the email. The owner should then look in **Spam** and **All Mail**, search for "InCOWgnito", and press **Report not spam**. The decision is always in the owner's account too, under **Notifications**.
 
+**Messages between farmers:** farmers open **Messages** from Home, the Marketplace or Account in the app, or from the website menu. There is one conversation for each person. It has the marketplace chat and the ownership transfers between the two. New messages show as a number. While the app is closed, the phone shows a notification, which can take 15 minutes or more. No email is sent for a chat message.
+
 **The cow is already registered:** the owner gets the reason, and the official in charge is told.
+
+### Trends and charts
+
+For Market Officials: press **Trends and charts** under Quick actions, or in the website menu under Office work. Choose 7 days, 30 days or 12 months. The page shows the registrations received, approved, rejected and refused, the total of registered cattle over time, the average time to decide, and the cattle by status, breed, gender, purpose and barangay. Point at a chart or tap it to read one day.
+
+### Active and inactive cows
+
+A cow becomes **Active** when an official approves it, and stays active for **one year**. Within that year the owner must press **Still active**, on the page of the cow in the app or in **My Cows** on the website. This starts a new year from that day. The owner gets a reminder 30 days before. If nobody presses it, the cow becomes **Inactive** by itself, and the owner is told.
+
+**The owner has no account:** a Market Official opens the cow in the app and presses **Still active** or **Active** for them.
+
+The owner can also mark a cow as inactive, for example when it died or left the municipality, and can make it active again. An approved cow cannot be deleted by its owner. An inactive cow is still registered and is counted in the total. Its certificate says Inactive. It cannot be sold or transferred, and a listing of it is closed.
 
 ### Action history
 

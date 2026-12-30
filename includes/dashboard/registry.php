@@ -5,7 +5,7 @@
     <p>Three steps. The server PC then checks the cow, and a Market Official approves it.</p>
 </div>
 <?php if($is_team): $reg_owner = $_SESSION['reg_owner']; ?>
-<p class="note">Owner: <strong><?php echo isset($reg_owner['self']) ? 'You' : h($reg_owner['name']); ?></strong>. <a href="dashboard.php?section=registry&amp;owner=1">Change</a></p>
+<p class="note">Owner: <strong><?php echo isset($reg_owner['self']) ? 'You' : h($reg_owner['name']); ?></strong><?php if (empty($reg_owner['id']) && ($to = ($reg_owner['email'] ?? '') ?: ($reg_owner['phone'] ?? ''))): ?>. The decision is sent to <strong><?php echo h($to); ?></strong>, so check that it is right<?php endif; ?>. <a href="dashboard.php?section=registry&amp;owner=1">Change</a></p>
 <?php elseif($connected): ?>
 <p class="note">This is a pre-registration. The cow stays pending, without a certificate, until it is approved.</p>
 <?php endif; ?>

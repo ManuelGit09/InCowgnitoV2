@@ -290,6 +290,7 @@ export function Details() {
           ? <Notice icon="sparkle" title="Please check">Confirm or correct the breed and gender before submitting.</Notice>
           : <Notice tone="warning" icon="sparkle" title="Breed or gender is missing">Choose it if you know it. If not, the person who checks the cow will choose.</Notice>}
       {me.role !== 'farmer' && !draft?.fix && <ListRow icon="user" title={draft?.owner ?? 'Choose the owner'} to="/register/owner">Owner of this cow</ListRow>}
+      {me.role !== 'farmer' && !draft?.fix && !draft?.ownerId && draft?.email && <Notice icon="mail" title={draft.email}>Is this email right? The decision for the owner is sent there. Tap the owner to correct it.</Notice>}
       <SectionTitle>Cattle purpose</SectionTitle>
       <div role="radiogroup" aria-label="Cattle purpose" className="flex flex-wrap gap-7">
         {['Breeding', 'Dairy', 'Meat', 'Other'].map((p) => (
@@ -313,15 +314,16 @@ export function Submitted() {
   return (
     <Screen actions={finished ? <Button icon="check" to={`/reviews/${cow.id}`}>Review and approve</Button> : <Button icon="arrow" to={homeOf(me.role)}>{fromWebsite ? 'Go to the Overview' : 'Back to Home'}</Button>}>
       <TopBar label="Registration" to={homeOf(me.role)} />
-      <div className="mt-36"><IconTile icon={offline ? 'sync' : 'check'} size={84} radius={25} iconSize={45} /></div>
+      <div className="mt-36"><IconTile icon={!offline ? 'check' : cow.reason ? 'warning' : 'sync'} size={84} radius={25} iconSize={45} /></div>
       {offline && cow.reason
-        ? <Heading eyebrow="Saved on this phone" title="Not sent">The server did not accept this registration. Open the cow in My Cows to remove it from this phone.</Heading>
+        ? <Heading eyebrow="Saved on this phone" title="Not accepted">This registration is not in the registry. It stays on this phone, and on your home page, until you remove it.</Heading>
         : offline
         ? <Heading eyebrow="Saved on this phone" title="Waiting to sync">No internet right now. This registration will be sent by itself when you reconnect.</Heading>
         : <Heading eyebrow="Registry update" title="Registration submitted">The cattle record has been sent for review. Use the reference below to track it.</Heading>}
       <InfoCard rows={[['Reference', cow.id], ['Breed and gender', cow.breed ? `${cow.breed} · ${cow.gender || none}` : none], ['Status', cow.status]]} />
-      <ListRow icon="qr" title="Receipt and PIN" to={`/receipt/${cow.id}`}>Show, print or save the receipt</ListRow>
-      {cow.reason && offline && <Notice tone="warning" icon="warning" title="The server did not accept it">{cow.reason}</Notice>}
+      {cow.reason && offline
+        ? <><Notice tone="warning" icon="warning" title="Why it was not accepted">{cow.reason}</Notice><ListRow icon="doc" title="What you can do" to={`/cows/${cow.id}`}>Send again or remove it</ListRow></>
+        : <ListRow icon="qr" title="Receipt and PIN" to={`/receipt/${cow.id}`}>Show, print or save the receipt</ListRow>}
       {checking && <Notice icon="sync" title="The server PC is checking this cow">It identifies the cow, describes it and reads the certificate. The result appears here by itself.</Notice>}
       {finished && <Notice icon="check" title="Checked. Ready to approve">{resultOf(cow)}</Notice>}
       {!checking && !finished && !(offline && cow.reason) && <Notice icon="clock" title="What happens next?">The cow stays pending until a Market Official approves it.</Notice>}

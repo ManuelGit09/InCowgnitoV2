@@ -24,7 +24,7 @@ function logAction(array $who, string $kind, string $action, ?string $cow = null
     $kept = [];
     foreach ($changes as $name => [$old, $new]) if (trim((string) $old) !== trim((string) $new)) $kept[] = [$name, (string) $old, (string) $new];
     q('INSERT INTO action_log (user_id, who, role, via, kind, action, cow_id, target, changes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)', [
-        $who['id'] ?? null, $who['full_name'] ?? 'System', $who['user_type'] ?? 'system', doneVia(), $kind, $action, $cow, mb_substr($target, 0, 190), $kept ? json_encode($kept, JSON_UNESCAPED_UNICODE) : null]);
+        $who['id'] ?? null, $who['full_name'] ?? 'System', $who['user_type'] ?? 'system', $who['via'] ?? doneVia(), $kind, $action, $cow, mb_substr($target, 0, 190), $kept ? json_encode($kept, JSON_UNESCAPED_UNICODE) : null]);
 }
 
 /** Decisions on registrations and who made them, newest first. Farmers see those of their own cows, Market Officials see all. want: decision, search, from, to, before */
@@ -154,12 +154,11 @@ function tellRegistered(array $by, string $cow): void
     tellDecision($c);
 }
 
-/** A new Market Official account waits for approval */
+/** A farmer signed up */
 function tellNewAccount(int $id): void
 {
     $u = one('SELECT * FROM users WHERE id = ?', [$id]);
     logAction($u, 'account', 'Created an account', null, TYPES[$u['user_type']]);
-    if ($u['status'] === 'pending') foreach (allOfficials() as $o) tellUser($o, 'A new Market Official waits for approval', "{$u['full_name']}, {$u['email']}. Approve only a person you know.", '/users', null, false);
 }
 
 /** Every step of a transfer: the other person is told, and at the end both */
@@ -183,18 +182,25 @@ function tellTransfer(array $me, array $t, string $answer, string $new): void
     } else foreach ([$seller, $buyer] as $id) $say($id, "The transfer of $cow was rejected", 'A Market Official did not approve it. For questions, go to the municipal office.');
 }
 
-/** Somebody sent a cow that is already registered. It was refused: the owner gets the reason, and the official in charge is told. */
-function tellSentAgain(array $by, array $old, string $why, ?int $ownerId, string $ownerName, ?string $email, ?string $phone): void
+const ALREADY_REGISTERED = 'A cow was not accepted: already registered';
+/** Somebody sent a cow that is already registered. It was refused: the owner, the official in charge and the official who sent it get the reason. Returns how the owner is told. */
+function tellSentAgain(array $by, array $old, string $why, ?int $ownerId, string $ownerName, ?string $email, ?string $phone): string
 {
     $own = $ownerId && (int) $old['user_id'] === $ownerId || (!$ownerId && !$old['user_id'] && mb_strtolower(trim($ownerName)) === mb_strtolower((string) $old['owner_name']));
-    $title = 'A cow was not accepted: already registered';
+    $title = ALREADY_REGISTERED;
     $text = $own ? "This cow is already registered as {$old['cow_id']}. Reason: $why. You do not need to send it again." // only the same owner sees the other number
         : "This cow is already in the registry. Reason: $why. If it is your cow, bring your certificate and your ID to the municipal office.";
     if ($ownerId) tellUser($ownerId, $title, $text, $own ? "/cows/{$old['cow_id']}" : '', $own ? $old['cow_id'] : null, true, true);
     else sendOut($ownerName, $email, $phone, $title, $text, $own ? $old['cow_id'] : null, publicUrl() . 'verify.php', false, true);
     $name = $ownerId ? (string) (one('SELECT full_name FROM users WHERE id = ?', [$ownerId])['full_name'] ?? '') : $ownerName;
-    foreach (inCharge($old) as $id) tellUser($id, "{$old['cow_id']} was sent a second time", "{$by['full_name']} tried to register it again for $name. It was refused. Reason: $why. The owner was told.", "/reviews/{$old['cow_id']}", $old['cow_id'], true, true);
+    $self = (int) $by['id'] === (int) $ownerId;
+    $told = $self ? 'The reason is also in your notifications and in your email.' : ($ownerId ? "$name gets the reason in their account and by email."
+        : ($email ? "The reason is sent to $email." : ($phone ? "Send the reason to $phone: open Messages to owners." : 'There is no email or mobile number, so the owner is not told.')));
+    $officials = inCharge($old);
+    foreach ($officials as $id) tellUser($id, "{$old['cow_id']} was sent a second time", "{$by['full_name']} tried to register it again" . ($self ? '' : " for $name") . ". It was refused. Reason: $why. " . ($self ? 'The owner was told.' : $told), "/reviews/{$old['cow_id']}", $old['cow_id'], true, true);
+    if ($by['user_type'] === 'admin' && !$self && !in_array((int) $by['id'], $officials, true)) tellUser((int) $by['id'], "The cow of $name was not accepted", "It is already registered as {$old['cow_id']}. Reason: $why. $told", "/reviews/{$old['cow_id']}", $old['cow_id'], true, true);
     logAction($by, 'cow', 'Tried to register a cow again', $old['cow_id'], $name, ['Reason' => ['', $why]]);
+    return $told;
 }
 
 /** After the automatic check: a waiting cow looks like one that is already registered. Each pair is told once. */
@@ -223,6 +229,26 @@ function tellDoubles(int $id): void
 }
 
 // ---- What the pages show ----
+
+/**
+ * Registrations that the server refused because the cow is already registered. They were never saved, so they have no record of their own.
+ * Officials see all, from the action log. Farmers see their own, from the notice they got: it never shows the number of somebody else's cow.
+ */
+function refusedFor(array $me, int $limit = 100): array
+{
+    if ($me['user_type'] !== 'admin') {
+        return array_map(fn ($n) => ['id' => (int) $n['id'], 'at' => strtotime($n['created_at']) * 1000, 'title' => 'Already registered' . ($n['cow_id'] ? " as {$n['cow_id']}" : ''), 'text' => $n['body'], 'by' => '', 'link' => $n['link'] ?: null],
+            q('SELECT * FROM notifications WHERE user_id = ? AND title = ? ORDER BY id DESC LIMIT ' . $limit, [$me['id'], ALREADY_REGISTERED]));
+    }
+    $out = [];
+    foreach (q("SELECT * FROM action_log WHERE action = 'Tried to register a cow again' ORDER BY id DESC LIMIT 300") as $r) {
+        $key = "{$r['cow_id']}|{$r['target']}|{$r['user_id']}"; // the same cow sent several times is one line
+        if (isset($out[$key])) { $out[$key]['tries']++; continue; }
+        $why = array_column(json_decode($r['changes'] ?? '', true) ?: [], 2, 0)['Reason'] ?? 'Not given';
+        $out[$key] = ['id' => (int) $r['id'], 'at' => strtotime($r['at']) * 1000, 'title' => ($r['target'] ?: 'Owner not given') . " · already registered as {$r['cow_id']}", 'text' => "Reason: $why.", 'by' => $r['who'], 'link' => "/reviews/{$r['cow_id']}", 'tries' => 1];
+    }
+    return array_slice(array_map(fn ($x) => ['text' => $x['text'] . ($x['tries'] > 1 ? " Sent {$x['tries']} times." : '')] + $x, array_values($out)), 0, $limit);
+}
 
 function unreadCount(int $user): int { return (int) one('SELECT COUNT(*) AS n FROM notifications WHERE user_id = ? AND is_read = 0', [$user])['n']; }
 function noticesOf(int $user, int $limit = 50): array

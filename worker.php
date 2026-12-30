@@ -3,7 +3,7 @@
  * The automatic check. The InCOWgnito program on the server PC opens this (desktop/services.py).
  * Every few seconds it looks for registrations that were not checked yet and lets the AI
  * identify the cow, describe it, mark its coat patches, read the certificate and look for doubles.
- * It also sends the waiting emails (api/mail.php).
+ * It also sends the waiting emails (api/mail.php), and makes cows inactive that nobody confirmed for one year (api/active.php).
  * Run it once by hand with: php worker.php --once
  */
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
@@ -39,6 +39,7 @@ do {
             }
         }
     } catch (Throwable $e) { $note = 'Stopped for a moment: ' . $e->getMessage(); }
+    yearlyCheck();
     try { $mail = sendWaiting(); } catch (Throwable $e) { $mail = 'Emails stopped for a moment: ' . $e->getMessage(); }
     if ($mail !== $lastMail && $mail !== '') $say($mail);
     $lastMail = $mail;

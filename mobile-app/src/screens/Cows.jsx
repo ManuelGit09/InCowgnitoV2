@@ -11,13 +11,14 @@ import CertificatePages from '../components/CertificatePage.jsx'
 import CowDrawing, { bodyPart, isDrawn, MARKS, pointsOf, SIDES } from '../components/CowDrawing.jsx'
 import { ChipPicker, Empty, Sheet, StatusChip } from '../components/Extra.jsx'
 import { useToast } from '../components/Toast.jsx'
+import { NotSentActions } from '../components/NotSent.jsx'
 import { CowPhoto } from '../components/Photo.jsx'
 import { call } from '../api.js'
 import { printPage } from '../phone.js'
 import { homeOf, isRegistered, timeNow, today, useStore } from '../store.jsx'
 
 const BREEDS = ['Brahman', 'Holstein', 'Native']
-const STATUSES = ['Active', 'Inactive', 'Pending review', 'Needs correction', 'Rejected', 'Waiting to sync']
+const STATUSES = ['Active', 'Inactive', 'Pending review', 'Needs correction', 'Rejected', 'Waiting to sync', 'Not accepted']
 const kind = (cow) => ([cow.breed, cow.gender].filter(Boolean).join(' · ') || (cow.sync ? 'Breed waits for sync' : 'Breed to be checked'))
 
 export const CowCard = ({ cow }) => (
@@ -70,7 +71,7 @@ export function MyCows() {
 /** Where the registration is now, from sending to approval */
 function Progress({ cow }) {
   const at = cow.sync === 'waiting' ? 0 : cow.status === 'Pending review' ? 1 : 2
-  const steps = [['Sent to the registry', at === 0 ? 'Waiting for internet' : 'Received'], ['Checked by the municipality', at < 1 ? 'Not started' : at === 1 ? 'Pending until approved' : 'Checked'], ['Decision', at < 2 ? 'Not yet' : cow.status]]
+  const steps = [['Sent to the registry', at ? 'Received' : cow.reason ? 'Not accepted' : 'Waiting for internet'], ['Checked by the municipality', at < 1 ? 'Not started' : at === 1 ? 'Pending until approved' : 'Checked'], ['Decision', at < 2 ? 'Not yet' : cow.status]]
   return (
     <ol className="flex shrink-0 flex-col rounded-15 bg-white px-13 py-5 outline-card">
       {steps.map(([title, note], i) => (
@@ -89,12 +90,17 @@ function useCow() {
   const store = useStore()
   const cow = store.findCow(id)
   const allowed = cow && (store.isMine(cow) || store.me.role !== 'farmer')
-  const back = { farmer: ['My Cows', '/cows'], official: ['Registry', '/registry'] }[store.me.role]
-  return { ...store, cow: allowed ? cow : null, back, tab: { farmer: 'cows', official: 'registry' }[store.me.role] }
+  // The registry shows only what the server has, so an official comes from the home page
+  const home = Boolean(cow?.sync) && store.me.role === 'official'
+  const back = home ? ['Home', homeOf('official')] : { farmer: ['My Cows', '/cows'], official: ['Registry', '/registry'] }[store.me.role]
+  return { ...store, cow: allowed ? cow : null, back, tab: home ? 'home' : { farmer: 'cows', official: 'registry' }[store.me.role] }
 }
 const Leave = () => <Navigate to={homeOf(useStore().me.role)} replace />
 
+const REMIND = 30 * 86400e3 // the same 30 days as REMIND_DAYS on the server
+
 export function CowRecord() {
+  const [now] = useState(() => Date.now())
   const { cow, me, isMine, online, back, tab, setDraft, act, removeWaiting } = useCow()
   const navigate = useNavigate()
   const toast = useToast()
@@ -102,6 +108,12 @@ export function CowRecord() {
   const own = isMine(cow)
   const registered = isRegistered(cow)
   const { history } = cow
+  const active = cow.status === 'Active'
+  // An owner without an account asks an official
+  const canConfirm = online && (own || (me.role === 'official' && cow.ownerId === null))
+  const until = cow.activeUntil && new Date(cow.activeUntil).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+  const soon = active && until && cow.activeUntil - now < REMIND
+  const setActive = async (on) => { if (await act('set_active', { id: cow.id, active: on })) toast(on ? 'Active for one year from today' : 'Marked as inactive') }
   const fix = () => {
     setDraft(null)
     setDraft({ fix: cow.id, breed: cow.breed, gender: cow.gender, purpose: cow.purpose, cert: cow.cert, certType: cow.certType })
@@ -121,14 +133,18 @@ export function CowRecord() {
         {!cow.reason && <Notice icon="clock" title="Still pending">This cow has no certificate yet. It cannot be sold or transferred until it is approved.</Notice>}
         <Progress cow={cow} />
       </>}
-      <InfoCard rows={[[registered ? 'Current owner' : 'Owner', cow.owner], ['Purpose', cow.purpose], [registered ? 'Registration date' : 'Submitted', cow.date]]} />
+      <InfoCard rows={[[registered ? 'Current owner' : 'Owner', cow.owner], ['Purpose', cow.purpose], [registered ? 'Registration date' : 'Submitted', cow.date], ...(active && until ? [['Active until', until]] : [])]} />
       {!registered && <>
-        <ListRow icon="qr" title="Receipt and PIN" to={`/receipt/${cow.id}`}>Show, print or save the receipt</ListRow>
-        {cow.sync && cow.reason && <Button variant="secondary" icon="close" className="w-full" onClick={() => { removeWaiting(cow.id); navigate(back[1], { replace: true }) }}>Remove from this phone</Button>}
+        {cow.sync && cow.reason
+          ? <NotSentActions cow={cow} onRemove={() => { removeWaiting(cow.id); navigate(back[1], { replace: true }) }} />
+          : <ListRow icon="qr" title="Receipt and PIN" to={`/receipt/${cow.id}`}>Show, print or save the receipt</ListRow>}
         {cow.status === 'Needs correction' && (own || cow.enteredBy === me.name) && <Button icon="pencil" className="w-full" onClick={fix}>Correct and submit again</Button>}
       </>}
 
       {registered && <>
+        {cow.status === 'Inactive' && <Notice icon="clock" title="This cow is inactive">The owner marked it as inactive, or nobody confirmed it for one year. It is still registered, but it cannot be sold or transferred. {own ? 'If you still have it, press Active.' : cow.ownerId === null ? 'A Market Official can mark it as active when the owner still has it.' : 'Only the owner can mark it as active.'}</Notice>}
+        {soon && <Notice tone="warning" icon="warning" title={own ? 'Do you still have this cow?' : 'Does the owner still have this cow?'}>{canConfirm ? 'Press Still active' : own ? 'Connect to the internet and press Still active' : cow.ownerId === null ? 'A Market Official must confirm it' : 'The owner must confirm it'} before {until}. Otherwise it becomes inactive.</Notice>}
+        {canConfirm && <Button variant={active && !soon ? 'secondary' : undefined} icon="check" className="w-full" onClick={() => setActive(true)}>{active ? 'Still active' : 'Active'}</Button>}
         <SectionTitle>Ownership history</SectionTitle>
         {history.map((h, i) => <ListRow key={h.name + h.date} icon={i ? 'clock' : 'shield'} title={h.name}>{h.role} · {h.date}</ListRow>)}
         <Button variant="secondary" icon="shield" to={`/verify/result/${cow.id}`} className="w-full">Verify ownership</Button>
@@ -140,10 +156,7 @@ export function CowRecord() {
           <Button variant="secondary" icon="market" to="/sell">Sell</Button>
           <Button icon="transfer" to={`/transfers/new/${cow.id}`}>Transfer</Button>
         </ButtonRow>}
-        {own && online && <button type="button" className="type-small mx-auto h-48 px-14 font-semibold text-muted underline underline-offset-2"
-          onClick={async () => { const active = cow.status !== 'Active'; if (await act('set_active', { id: cow.id, active })) toast(`Marked as ${active ? 'active' : 'inactive'}`) }}>
-          Mark as {cow.status === 'Active' ? 'inactive' : 'active'}
-        </button>}
+        {canConfirm && active && <button type="button" className="type-small mx-auto h-48 px-14 font-semibold text-muted underline underline-offset-2" onClick={() => setActive(false)}>Mark as inactive</button>}
       </>}
     </Screen>
   )

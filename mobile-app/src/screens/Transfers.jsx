@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Navigate, useNavigate, useParams } from 'react-router-dom'
+import { Navigate, useLocation, useNavigate, useParams } from 'react-router-dom'
 import Screen from '../components/Screen.jsx'
 import Button, { ButtonRow } from '../components/Button.jsx'
 import { Heading, SectionTitle, TopBar } from '../components/Heading.jsx'
@@ -64,20 +64,23 @@ export function NewTransfer() {
 export function TransferDetail() {
   const { id } = useParams()
   const { me, transfers, act } = useStore()
+  const { state } = useLocation() // chat: opened from a conversation, so Back returns there
   const toast = useToast()
   const t = transfers.find((x) => x.id === id)
   const party = t && [t.fromId, t.toId].includes(me.id)
   if (!t || !(party || me.role === 'official')) return <Navigate to={homeOf(me.role)} replace />
   const official = me.role === 'official'
   const set = async (answer, message) => { if (await act('transfer_answer', { no: t.no, answer })) toast(message) }
+  const other = me.id === t.fromId ? { id: t.toId, name: t.to } : { id: t.fromId, name: t.from }
   const rows = [['Breed', t.breed], ['Seller', t.from], ['Buyer', t.to], ['Price', t.price ? peso(t.price) : 'Not given'], ['Started', t.date]]
   if (t.decidedBy) rows.push(['Decided by', t.decidedBy])
   return (
     <Screen nav={official ? 'transfers' : 'home'}>
-      <TopBar label={official ? 'Transfers' : 'Ownership transfer'} to="/transfers" />
+      {state?.chat ? <TopBar label={other.name} to={`/chats/${state.chat}`} /> : <TopBar label={official ? 'Transfers' : 'Ownership transfer'} to="/transfers" />}
       <Heading eyebrow={t.id} title={t.cow} />
       <div><StatusChip status={t.status} /></div>
       <InfoCard rows={rows} />
+      {!official && !state?.chat && <ListRow icon="message" title={`Message ${other.name}`} to={`/chats/u${other.id}`}>{me.id === t.fromId ? 'Buyer' : 'Seller'} of this cow</ListRow>}
       {t.status === 'Waiting for buyer' && me.id === t.toId && <>
         <Notice icon="shield" title="Do you want this cow?">After you accept, a Market Official makes the final decision.</Notice>
         <ButtonRow>

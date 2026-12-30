@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom'
 import Screen from '../components/Screen.jsx'
 import Button, { ButtonRow } from '../components/Button.jsx'
 import Icon from '../components/Icon.jsx'
+import { NotSentList } from '../components/NotSent.jsx'
 import { LogoRow } from '../components/Logo.jsx'
 import { Eyebrow, SectionTitle } from '../components/Heading.jsx'
 import { StatusTag } from '../components/Chip.jsx'
@@ -9,6 +10,7 @@ import { IconTile, ListRow } from '../components/Cards.jsx'
 import { DashCard, DashItem, Expander, StatTile } from '../components/Dashboard.jsx'
 import { Empty } from '../components/Extra.jsx'
 import { Avatar, CowPhoto } from '../components/Photo.jsx'
+import { MessagesButton } from './Chats.jsx'
 import { activityOf, when } from '../activity.js'
 import { dateOf, greeting, isRegistered, today, useStore } from '../store.jsx'
 
@@ -42,7 +44,8 @@ const RecentCow = ({ id, breed, cow, tone, status, link, to }) => (
 )
 
 export default function FarmerDashboard() {
-  const { me, myCows, online, waiting, lastSync, syncNow, transfers, notices, unread } = useStore()
+  const { me, myCows: all, online, waiting, refused, lastSync, syncNow, transfers, notices, unread, unreadChats } = useStore()
+  const myCows = all.filter((c) => !refused.includes(c)) // those are shown at the top
   const count = (status) => myCows.filter((c) => c.status === status).length
   const total = myCows.length
   const month = today().slice(-8)
@@ -61,7 +64,10 @@ export default function FarmerDashboard() {
     <Screen nav="home" gap={12} wide>
       <div className="flex h-40 shrink-0 items-center justify-between">
         <LogoRow />
-        <Link to="/account" aria-label="Account" className="touch rounded-full"><Avatar user={me} size={40} /></Link>
+        <div className="flex items-center gap-10">
+          <MessagesButton />
+          <Link to="/account" aria-label="Account" className="touch rounded-full"><Avatar user={me} size={40} /></Link>
+        </div>
       </div>
       <header className="flex flex-col gap-5">
         <Eyebrow>Farmer dashboard</Eyebrow>
@@ -69,6 +75,7 @@ export default function FarmerDashboard() {
         <p className="text-[13px] leading-16 text-muted">Here’s what’s happening with your herd.</p>
       </header>
 
+      <NotSentList />
       <section className="bg-hero relative h-140 shrink-0 rounded-20 px-14 pt-13 text-white shadow-[0_4px_12px_rgb(72_19_38/0.12)]">
         <Eyebrow className="text-blush">Total cattle</Eyebrow>
         <p className="mt-3 text-[33px] leading-40 font-bold">{total}</p>
@@ -95,13 +102,15 @@ export default function FarmerDashboard() {
           <QuickTile icon="shield" label="Verify Ownership" to="/verify" />
           <QuickTile icon="transfer" label="Ownership Transfer" larger to="/transfers" />
         </div>
+        <ListRow icon="message" title="Messages" to="/chats">{unreadChats ? `${unreadChats} new ${unreadChats === 1 ? 'message' : 'messages'}` : 'Marketplace chats and transfers'}</ListRow>
+        <ListRow icon="close" title="Rejected registrations" to="/rejected">What was not accepted, and why</ListRow>
       </div>
 
       <div className="flex flex-col gap-12 lg:grid lg:grid-cols-2 lg:items-start">
         <DashCard className="py-12">
           <SectionTitle flush aside={<StatusTag tone={online ? 'ok' : 'warn'} dot>{online ? 'Online' : 'Offline'}</StatusTag>}>Device Synchronization</SectionTitle>
           <div className="mt-8 grid grid-cols-2 gap-8">
-            <SyncTile label="Pending records" value={`${waiting} on this device`} /><SyncTile label="Last successful sync" value={lastSync} />
+            <SyncTile label="Pending records" value={`${waiting - refused.length} on this device`} /><SyncTile label="Last successful sync" value={lastSync} />
           </div>
           <p className="mt-9 flex items-center gap-8 text-[12px] leading-15 font-semibold text-maroon"><Icon name="sync" box={17} />Auto-sync on</p>
           <p className="type-small mt-9 text-muted">Records saved offline sync when you reconnect.</p>
@@ -112,7 +121,7 @@ export default function FarmerDashboard() {
           <SectionTitle>Registration Status</SectionTitle>
           <p className="type-small mt-12 text-muted">Track submissions to the digital cattle registry.</p>
           <div className="mt-11 grid grid-cols-2 gap-x-7 gap-y-11">
-            <StatTile value={count('Pending review') + waiting} label="Pending" tone="warn" /><StatTile value={myCows.filter(isRegistered).length} label="Approved" tone="ok" />
+            <StatTile value={count('Pending review') + waiting - refused.length} label="Pending" tone="warn" /><StatTile value={myCows.filter(isRegistered).length} label="Approved" tone="ok" />
             <StatTile value={count('Rejected')} label="Rejected" /><StatTile value={count('Needs correction')} label="Needs correction" />
           </div>
         </DashCard>

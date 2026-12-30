@@ -1,0 +1,483 @@
+InCOWgnito - HOW THE SYSTEM WORKS
+A guide to understand and defend the thesis
+Last updated: 30 December 2026
+
+This file explains HOW each part does its work, and WHY it was made
+that way. The other files have a different job:
+   InCOWgnito_Rules.txt      the exact rules, limits and numbers
+   InCOWgnito_Progress.txt   what is done and what is not
+   OPERATING_GUIDE.md        how to run the server PC
+
+CONTENTS
+   1. The system in one minute
+   2. The parts and how they are connected
+   3. The story of one cow, step by step
+   4. The AI models: what each one does
+   5. How the photo check works on the phone
+   6. How the server PC checks a cow
+   7. How doubles are found
+   8. How the certificate, QR code and PIN work
+   9. How it works without internet
+  10. How ownership transfer, marketplace and chat work
+  11. How owners are told
+  12. How the data is protected
+  13. Tools we used, and why
+  14. What the system cannot do yet
+  15. Questions the panel may ask
+  16. Words to know
+
+
+1. THE SYSTEM IN ONE MINUTE
+
+  InCOWgnito is a cattle registry. A farmer sends four photos of a cow
+  and its ownership certificate, with a phone or on the website. One
+  PC in the office, the server PC, looks at the photos with AI. It
+  suggests the breed and gender, describes the cow, reads the paper
+  and looks for a cow that was already registered. A Market Official
+  then decides. An approved cow gets a digital certificate with a QR
+  code that anybody can check.
+
+  The most important idea to remember:
+
+     THE AI SUGGESTS. A PERSON DECIDES.
+
+  No cow is ever approved by the AI alone.
+
+
+2. THE PARTS AND HOW THEY ARE CONNECTED
+
+     Phone app (Android)          Website (any browser)
+              \                        /
+               \      internet        /
+                \                    /
+              SERVER PC in the office
+              |
+              |-- Website and app rules   PHP on Apache
+              |-- Database                MariaDB
+              |-- Cow AI                  Python (Flask)
+              |-- Certificate reader      Python (Flask) + Google Gemini
+              |-- Automatic check         PHP program, always running
+
+  Phone app     Takes the photos, does a first check, keeps records for
+                offline use, and sends them to the server PC.
+  Website       The same accounts and records, on a full screen.
+  Database      One place for all records. The app and the website
+                have no separate records, so they always agree.
+  Cow AI        Runs the models that look at the cow.
+  Certificate   Reads the text on the paper certificate.
+  reader
+  Automatic     Every few seconds it asks the database: "Is there a new
+  check         cow that was not checked?" If yes, it starts the AI.
+
+  The Cow AI and the certificate reader accept work only from the
+  server PC itself. A phone cannot reach them directly.
+
+  WHY ONLY ONE PC RUNS THE AI
+     - The models are too large and slow for many phones.
+     - Every cow is judged by the same models, in the same way.
+     - The API key for Google stays on one PC.
+
+
+3. THE STORY OF ONE COW, STEP BY STEP
+
+  Step 1  THE FARMER TAKES FOUR PHOTOS
+          Front, back, left and right. The app asks each time: use the
+          camera, or upload a photo.
+
+  Step 2  THE PHONE CHECKS EACH PHOTO AT ONCE
+          Is it a cow? Is it the right side? Is it the same cow as in
+          the other photos? A wrong photo is refused right away.
+
+  Step 3  THE FARMER ADDS THE CERTIFICATE AND THE PURPOSE, AND SENDS
+          The cow gets a number such as COW-2026-0000. Without internet
+          it waits on the phone and is sent later.
+
+  Step 4  THE SERVER CHECKS THE RULES
+          It never trusts the phone alone. It checks the account, the
+          files and if the cow is already registered. Then it saves the
+          cow as PENDING.
+
+  Step 5  THE SERVER PC CHECKS THE COW BY ITSELF
+          Breed, gender, description, marks, certificate and doubles.
+          This takes about one minute. Nobody has to press a button.
+
+  Step 6  A MARKET OFFICIAL DECIDES
+          The official sees the photos, the paper, the result of the AI
+          and any warnings, and can correct them. Then: approve, needs
+          correction, or reject. This can be done at the server PC, or
+          in the field with internet.
+
+  Step 7  THE OWNER IS TOLD
+          In the account and by email, with the reason.
+
+  Step 8  THE COW IS REGISTERED
+          The certificate opens, and the QR code says "registered".
+
+  Step 9  EVERY YEAR
+          Somebody confirms that the cow is still active. If nobody does
+          it for one year, the cow becomes inactive by itself.
+
+  A farmer without an account can go to an official, who registers the
+  cow for them. The farmer then gets the reference number and a PIN.
+
+
+4. THE AI MODELS: WHAT EACH ONE DOES
+
+  We do not use one big AI. We use small models, each with one job.
+
+  Name in the project   Job                       Made by   Test score
+  -------------------   -----------------------   -------   ----------
+  detector.pt           Cow, or not a cow         Us          98.8%
+  sides.pt              Front, back, left, right  Us          96.4%
+  Gender.pt             Male or female            Us          97.5%
+  breed.pt              Brahman, Holstein or      Us          69.4%
+                        Native
+  yolov8n-seg.pt        Finds the animal and its  Ultralytics    -
+  ("animal finder")     outline in the photo
+  BLIP                  Writes words about a      Salesforce     -
+                        photo
+  Google Gemini         Reads the certificate     Google         -
+
+  HOW OUR FOUR MODELS WERE MADE
+     They use YOLOv8 nano, classification type. This is called
+     "transfer learning": we started with a model that had already
+     learned from many ordinary pictures, and trained it again with
+     cow photos. Three were trained for 50 rounds (epochs), the breed
+     model for 30. Each photo is made 224 x 224 pixels first.
+
+  HOW A MODEL DECIDES
+     It does not "know" what a cow is. It learned patterns of shape and
+     colour from examples. For a new photo it gives a score for each
+     answer, for example Holstein 91%, Brahman 6%, Native 3%. The
+     highest score is the answer.
+
+  ABOUT THE TEST SCORES (say this honestly)
+     The scores are stored inside our model files. They come from the
+     test photos used during training, which look much like the
+     training photos. New photos are harder. In December 2026 we tried
+     detector.pt on 188 cattle photos from the internet that it had
+     never seen. Alone, it recognised only 99 of them. Together with
+     the animal finder, the server PC now recognises about 160.
+     The lesson: a high test score does not prove that a model works
+     on every farm, and two different models are safer than one.
+
+  WHY THE BREED SCORE IS LOW
+     It was trained with only about 300 photos. It is good for
+     Holstein, but it calls most Brahman cows Native. The system warns
+     the official to check the breed. The solution is to train again
+     with more photos of different cows, at least 100 for each breed.
+
+
+5. HOW THE PHOTO CHECK WORKS ON THE PHONE
+
+  Small copies of three models (detector, sides and animal finder) are
+  inside the app and the website, about 10 MB together. They run on the
+  phone itself. So this check also works without internet.
+
+  IS IT A COW?
+     Two models look at the photo. The animal finder searches for an
+     animal and says which one it is. The detector looks at the whole
+     picture. When the animal finder clearly sees a cow, the photo is
+     accepted. When it is not clear, both must agree.
+     Why two: grass and trees behind the cow can confuse the detector.
+     The animal finder alone can also be wrong, for example with a bed
+     or a truck.
+
+  IS IT THE RIGHT SIDE?
+     The model looks four times: at the whole picture, at the cow only,
+     and at both again mirrored. The average of the four looks decides.
+     This is more reliable than one look.
+
+  IS IT THE SAME COW?
+     1. The outline of the cow is used, so the background does not
+        count.
+     2. The program measures the colours inside the outline.
+     3. It chooses a group: white or grey, black and white, brown,
+        light brown, black, or "not clear".
+     4. It compares the group with the photos added before.
+     This is colour measuring, not a language AI. The message "This
+     looks like another cow" is a sentence we wrote. The system only
+     fills in the side and the colour.
+     It cannot tell apart two cows of the same colour. That is why an
+     official must also compare the photos.
+
+
+6. HOW THE SERVER PC CHECKS A COW
+
+  BREED AND GENDER
+     The models look at each of the four photos. The answer that most
+     photos give wins, like a vote.
+
+  DESCRIPTION, for example "Light grey coat. Brand on both sides..."
+     1. The program first writes what it MEASURED: coat colour, brands,
+        white marks, large patches and the tail.
+     2. BLIP adds a detail, such as horns, but only when it says the
+        same about two or more photos. BLIP sometimes sees things that
+        are not there, so one photo is not enough.
+     3. The official can correct the text before approving.
+
+  MARKS ON THE CERTIFICATE DRAWING (Form 53)
+     1. The animal finder cuts the cow out of the photo.
+     2. The program looks for parts with a clearly different colour
+        (patches), thin letter-like lines (brands), and a white spot on
+        the forehead.
+     3. The cow in the photo is stretched to fit the cow in the
+        drawing. Each mark then lands at the same place on the drawing.
+     Scars, cowlicks and slit ears are drawn by hand.
+
+  READING THE CERTIFICATE (OCR)
+     The photo of the paper is sent to Google Gemini with a list of
+     what to look for: number, name, address, sex, age, date and
+     brands. Gemini sends the values back, and the program saves them.
+     This is the only AI step that needs internet.
+
+  IF SOMETHING FAILS
+     The system tries again by itself. If it still fails, the official
+     can decide without that part. No cow is lost when the server PC is
+     off. New cows wait and are checked after the next start.
+
+
+7. HOW DOUBLES ARE FOUND
+
+  The system compares a new cow with the other cows in three ways:
+
+  1. SAME PICTURE
+     Each photo is made very small and changed into a pattern of 256
+     yes/no points ("is this point lighter than the next one?"). The
+     same picture gives almost the same pattern, even when it was made
+     smaller. This is called a perceptual hash or image fingerprint.
+
+  2. SAME CERTIFICATE NUMBER
+     Only the digits are compared.
+
+  3. SAME COAT IN A NEW PHOTO
+     The program finds small details of the coat, such as corners of
+     patches, only inside the cow. It then checks if many of them are
+     in the same position in the other photo. The method is called
+     SIFT. It works best on cows with patches. A plain white cow has
+     few details, so it can be missed.
+
+  A clear double is refused and the owner is told why. When it is only
+  suspected, the cow is saved with a warning, and an official compares
+  both cows side by side.
+
+  If both were already approved, the official chooses: keep one and
+  remove the other, or keep both because they are different cows. The
+  system never removes a registered cow by itself.
+
+
+8. HOW THE CERTIFICATE, QR CODE AND PIN WORK
+
+  CERTIFICATE   Made from the record in the database when it is opened.
+                So it shows the current owner and status. It exists
+                only for an approved cow.
+  QR CODE       Contains a web address with the number of the cow. It
+                does not contain the record itself. The scanner opens
+                the page, and the page asks the database. That is why a
+                false paper can be found out: the paper can be copied,
+                but the record on the server cannot be changed by it.
+  WHO SEES WHAT
+     Anybody                 Registered or not, status, purpose, where
+                             and when. No owner name.
+     The owner, logged in    The full certificate.
+     A Market Official       The full certificate.
+  PIN           For an owner without an account. It opens the
+                certificate one time for printing. Then an official
+                must make a new PIN.
+
+
+9. HOW IT WORKS WITHOUT INTERNET
+
+  1. The app keeps its pages, the small models and the user's own
+     records on the phone.
+  2. A new cow is saved in the phone's storage as "Waiting to sync".
+     More cows can be added. They wait in a line.
+  3. The app keeps some reference numbers ready, so the farmer gets a
+     number at once. If the number was used meanwhile, the server gives
+     a new one.
+  4. When the internet returns, the app sends the cows by itself.
+  5. Each waiting cow has its own hidden code. If the connection breaks
+     and the cow is sent again, the server sees that it is the same one
+     and does not save it twice.
+
+  WITHOUT INTERNET                    NEEDS INTERNET
+  Taking and checking photos          Breed, gender, description, OCR
+  Registering (it waits)              Approval
+  Own saved records, certificates     Transfers and marketplace
+  Reading saved chats                 Sending a chat
+
+
+10. HOW OWNERSHIP TRANSFER, MARKETPLACE AND CHAT WORK
+
+  TRANSFER   Three people must agree: the seller starts it, the buyer
+             accepts, and a Market Official approves. Only then does
+             the owner change. The old owner stays in the ownership
+             history, so the cow can be traced back.
+  MARKET     Farmers can list only their own approved, active cows. The
+             system does not handle money. Buyers can filter by
+             distance. It is measured between the middles of the two
+             municipalities, so nobody sees another person's address.
+  CHAT       Between two farmers, about a listing or a transfer. Both
+             are shown in one conversation.
+
+
+11. HOW OWNERS ARE TOLD
+
+  Each decision is saved as a notice in the account, and an email is
+  put in a waiting line in the database. The automatic check sends the
+  waiting emails through Gmail. If the internet is off, the email waits
+  and is tried again. When the owner has only a mobile number, the
+  system writes the text, and an official sends it or calls.
+
+
+12. HOW THE DATA IS PROTECTED
+
+  Two roles      Farmer / Livestock Owner, and Market Official. The
+                 system knows the role from the account. Nobody can
+                 sign up as an official. Only an official can add one.
+  Server checks  Hiding a button is not enough. The server checks the
+                 role again for each action.
+  Passwords      Saved as a one-way code (hash). Nobody can read them,
+                 not even us. PINs are saved the same way.
+  Forgotten      A link by email that works once for one hour, or a
+  password       one-time password from an official. The person must
+                 then choose their own.
+  Private files  The web server opens only the files on an allowed
+                 list. Keys, programs and backups are refused.
+  Database       Has its own account and password, and cannot be opened
+                 through the online address.
+  SQL attacks    The rules used by the app send typed text to the
+                 database separately from the command (prepared
+                 statements), so text cannot become a command.
+  HTTPS          The online address is encrypted (Tailscale Funnel).
+  History        The system records who approved, rejected or returned a
+                 cow. It cannot be changed inside the system.
+  No own cow     An official cannot approve a cow that they own.
+
+  Be honest about this: the photo of the certificate is sent to Google
+  to be read. Farmers should be told about it.
+
+
+13. TOOLS WE USED, AND WHY
+
+  PHP, MariaDB, Apache   Website, rules and database. Free, and they
+  (XAMPP)                run on one ordinary PC.
+  Python, Flask          The AI tools are made for Python. Flask lets
+                         the website ask the AI for an answer.
+  YOLOv8 nano            Small and fast. Works without a special
+                         graphics card.
+  ONNX                   A format that lets the models run on a phone
+                         and in a browser.
+  BLIP                   Free, and runs on our own PC.
+  OpenCV                 Measures colours, patches, brands and details.
+  Google Gemini          Reads text on photos of paper.
+  React                  The screens of the app. The same screens are
+                         used for some website pages.
+  Android app (APK)      Gives the app the camera, offline use, updates
+                         and notifications.
+  Tailscale Funnel       Puts the server PC online with a safe address,
+                         without renting a server.
+
+
+14. WHAT THE SYSTEM CANNOT DO YET
+
+  Say these before the panel finds them. It shows that you tested.
+
+  - Breed: Brahman is often called Native.
+  - A carabao often passes the cow check, because the animal finder
+    never learned "carabao". The official must refuse it.
+  - Two cows of the same colour cannot be told apart by the photo
+    check.
+  - The same cow can be missed as a double when the photo is taken from
+    another angle, or when the coat is plain.
+  - Scars, cowlicks and slit ears are not found by the AI.
+  - The map uses the barangay in the owner's address, not GPS.
+  - If the server PC is off, nobody can sync, approve or verify.
+  - It was tested with few real cows. It still needs a trial with real
+    farmers and officials.
+  - Offline use and the camera hints still need a full test on a real
+    phone.
+
+
+15. QUESTIONS THE PANEL MAY ASK
+
+  Q: What is new here, compared with a paper registry?
+  A: The cow can be checked by anybody with a QR code, doubles are
+     looked for automatically, the coat marks are part of the record,
+     and each decision and change of owner is kept.
+
+  Q: Does the AI approve the cow?
+  A: No. It only prepares the information. A Market Official decides.
+
+  Q: What happens when the AI is wrong?
+  A: The official sees the photos next to the result and can correct
+     it. The system also warns when the photos do not agree, or when
+     the breed is one that the AI often gets wrong.
+
+  Q: Your breed model has only 69%. Is that not too low?
+  A: Yes, it is too low to be trusted alone. It had only about 300
+     photos. That is why the official always chooses the final breed.
+     The next step is to train it with more photos.
+
+  Q: Does the system know one cow from every other cow?
+  A: No. It does not identify a cow like a fingerprint. It compares
+     pictures, certificate numbers and coat details, and gives a
+     warning. An official confirms it.
+
+  Q: Why did you not use only one AI for everything?
+  A: Small models are fast, can run on a phone, and one can be improved
+     without changing the others.
+
+  Q: Did you train all the models?
+  A: Four are ours: cow, side, gender and breed. Three are ready-made:
+     YOLOv8 segmentation, BLIP and Google Gemini.
+
+  Q: What if there is no internet in the barangay?
+  A: The farmer can still take photos, get them checked and register.
+     The cow is sent when the internet returns.
+
+  Q: Can somebody make a false certificate?
+  A: They can print a false paper. But the QR code opens the real
+     record. If the number is not registered or the details are
+     different, the paper is false. The person who scans must also look
+     at the address: it must be our website.
+
+  Q: Can an official cheat?
+  A: An official cannot approve their own cow, and each decision is
+     kept with a name. The system makes cheating easier to find. It
+     cannot stop it completely.
+
+  Q: Is the data safe if the PC breaks?
+  A: Only if there is a backup. The program on the server PC can make
+     one. It should be copied to another place.
+
+  Q: Can it be used in other towns?
+  A: Yes. Sign-up accepts addresses in the whole country. The map now
+     shows Padre Garcia only.
+
+  PREPARE THESE YOURSELVES. We cannot answer them from the program:
+     - How many photos were used for each model, and where are they
+       from? How were they divided into training and test photos?
+     - Who agreed to the use of the photos and the personal data?
+     - Which officials or farmers did you interview or test with?
+     - Which related studies did you compare your work with?
+
+
+16. WORDS TO KNOW
+
+  API            A way for two programs to talk to each other.
+  Classification The model chooses one answer from a list.
+  Confidence     How sure a model is, from 0% to 100%.
+  Dataset        The photos used to train and test a model.
+  Epoch          One round of training through all the photos.
+  Hash           A one-way code made from a password or other data.
+  OCR            Reading text from a picture.
+  Offline first  Made to work without internet, and to sync later.
+  Pre-trained    Already trained by somebody else before we used it.
+  Segmentation   Finding the exact outline of a thing in a photo.
+  Sync           Sending what waits on the phone, and getting the
+                 newest records.
+  Transfer       Training a ready-made model again for a new job.
+  learning
+  YOLO           "You Only Look Once", a fast family of AI models for
+                 pictures.

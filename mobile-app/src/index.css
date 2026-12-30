@@ -112,6 +112,7 @@
 .web-grid > *, .web-grid > .contents > * { grid-column: 1 / -1; }
 .web-grid > .web-cell { grid-column: auto; }
 .web-grid > .web-cards { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px; }
+.web-grid > .web-pairs { grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); gap: 14px; }
 .web-cards article > :is(img, [role='img']) { height: 200px; }
 .web-grid > .web-photos { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
 .web-grid > .web-search { width: min(640px, 100%); }

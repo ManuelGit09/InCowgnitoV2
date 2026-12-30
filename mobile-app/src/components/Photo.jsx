@@ -3,12 +3,12 @@ import Icon from './Icon.jsx'
 import { useStore } from '../store.jsx'
 
 /** Photo of a cow. Without a view it uses the best one. Shows a cow icon when there is no photo. */
-export function CowPhoto({ cow, view, alt = '', className = '', style }) {
+export function CowPhoto({ cow, view, alt = '', className = '', style, loading }) {
   const { src } = useStore()
   const p = cow?.photos ?? {}
   const url = view ? p[view] : p.right ?? p.left ?? p.front ?? p.back
   return url
-    ? <img src={src(url)} alt={alt} style={style} className={`object-cover ${className}`} />
+    ? <img src={src(url)} alt={alt} loading={loading} style={style} className={`object-cover ${className}`} />
     : <span role="img" aria-label={alt || 'No photo'} style={style} className={`flex items-center justify-center bg-blush text-maroon-soft ${className}`}><Icon name="cow" size={24} /></span>
 }
 

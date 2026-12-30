@@ -11,6 +11,7 @@ if ($id !== '') {
     elseif (!preg_match('/^COW-\d{4}-\d{3,}$/', $id)) $problem = 'Use the format COW-2026-0000.';
     else {
         require_once 'api/lib.php';
+        yearlyCheck();
         $me = isset($_SESSION['user_id']) ? one("SELECT * FROM users WHERE id = ? AND status = 'active'", [$_SESSION['user_id']]) : null;
         $cow = verifyCow($id, $me);
         // The owner's own QR code opens the certificate. Everyone else sees the check below.

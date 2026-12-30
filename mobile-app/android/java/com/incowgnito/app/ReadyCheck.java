@@ -29,41 +29,53 @@ import org.json.JSONObject;
  * When a cow is being checked as the app closes, it also asks about every 30 seconds for a few minutes.
  */
 public class ReadyCheck extends JobService {
-    private static final int ALWAYS = 1, SOON = 2, NOTICE = 1, NEWS = 2, TRIES = 8;
+    private static final int ALWAYS = 1, SOON = 2, INSTALL = 3, NOTICE = 1, NEWS = 2, CHAT = 4, TRIES = 8;
     static final int UPDATE = 3;
     private static final String CHANNEL = "ready";
     /** The open app shows its own notice. */
     static volatile boolean appOpen;
     private static volatile long closedAt;
-    static boolean closedForMinutes(int minutes) { return !appOpen && android.os.SystemClock.elapsedRealtime() - closedAt >= minutes * 60_000L; }
+    /** The camera, a file window or the printer is open on top: the person comes back to the app. */
+    static volatile boolean comesBack;
+    /** Closed for a minute, so the app can be replaced without disturbing the person */
+    static boolean reallyClosed() { return !appOpen && !comesBack && android.os.SystemClock.elapsedRealtime() - closedAt >= 60_000L; }
 
     private static SharedPreferences kept(Context c) { return c.getSharedPreferences("app", MODE_PRIVATE); }
     private static JobInfo.Builder job(Context c, int id) {
         return new JobInfo.Builder(id, new ComponentName(c, ReadyCheck.class)).setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY);
     }
 
-    /** The screens call this after each change. ids: the ready cows the official already sees. lastNotice: the newest news the app has. No token: stop. */
-    static void watch(Context c, String token, String ids, boolean checking, int lastNotice) {
+    /** The screens call this after each change. ids: the ready cows the official already sees. lastNotice, lastChat: the newest news and chat message the app has. No token: nobody is logged in, then it only looks for a new version of the app. */
+    static void watch(Context c, String token, String ids, boolean checking, int lastNotice, int lastChat) {
         JobScheduler jobs = (JobScheduler) c.getSystemService(JOB_SCHEDULER_SERVICE);
-        kept(c).edit().putString("token", token).putString("told", ids).putBoolean("checking", checking).putInt("news", lastNotice).apply();
+        kept(c).edit().putString("token", token).putString("told", ids).putBoolean("checking", checking).putInt("news", lastNotice).putInt("chat", lastChat).apply();
         if (token.isEmpty()) {
-            jobs.cancelAll();
+            jobs.cancel(SOON);
             ((NotificationManager) c.getSystemService(NOTIFICATION_SERVICE)).cancelAll();
-            return;
         }
+        always(c);
+    }
+    static void always(Context c) {
+        JobScheduler jobs = (JobScheduler) c.getSystemService(JOB_SCHEDULER_SERVICE);
         for (JobInfo j : jobs.getAllPendingJobs()) if (j.getId() == ALWAYS) return;
         jobs.schedule(job(c, ALWAYS).setPeriodic(15 * 60_000L).setPersisted(true).build());
     }
 
     static void appOpened(Context c) {
         appOpen = true;
-        ((JobScheduler) c.getSystemService(JOB_SCHEDULER_SERVICE)).cancel(SOON);
+        comesBack = false;
+        JobScheduler jobs = (JobScheduler) c.getSystemService(JOB_SCHEDULER_SERVICE);
+        jobs.cancel(SOON);
+        jobs.cancel(INSTALL);
+        always(c);
         ((NotificationManager) c.getSystemService(NOTIFICATION_SERVICE)).cancelAll();
     }
     static void appClosed(Context c) {
         appOpen = false;
         closedAt = android.os.SystemClock.elapsedRealtime();
         if (!kept(c).getString("token", "").isEmpty() && kept(c).getBoolean("checking", false)) soon(c, TRIES);
+        if (!comesBack && Update.automatic(c) && Update.ready(c) > 0)
+            ((JobScheduler) c.getSystemService(JOB_SCHEDULER_SERVICE)).schedule(new JobInfo.Builder(INSTALL, new ComponentName(c, ReadyCheck.class)).setMinimumLatency(65_000).setOverrideDeadline(180_000).build());
     }
     private static void soon(Context c, int left) {
         PersistableBundle more = new PersistableBundle();
@@ -74,7 +86,7 @@ public class ReadyCheck extends JobService {
     @Override public boolean onStartJob(JobParameters job) {
         new Thread(() -> {
             boolean again = false;
-            try { again = look(); } catch (Exception e) { /* asked again next time */ }
+            try { if (job.getJobId() == INSTALL) Update.look(this, Update.ready(this)); else again = look(); } catch (Exception e) { /* asked again next time */ }
             int left = job.getExtras().getInt("left", 0);
             jobFinished(job, false);
             if (again && left > 1 && !appOpen) soon(this, left - 1);
@@ -87,11 +99,16 @@ public class ReadyCheck extends JobService {
     private boolean look() throws Exception {
         SharedPreferences kept = kept(this);
         String token = kept.getString("token", ""), server = kept.getString("server", "");
-        if (appOpen || token.isEmpty() || server.isEmpty()) return false;
+        if (appOpen || server.isEmpty()) return false;
+        if (token.isEmpty()) {
+            String text = Server.ask(server + "api/", "", "{\"action\":\"version\"}", 20);
+            if (text != null) Update.look(this, new JSONObject(text).optInt("apk"));
+            return false;
+        }
         String text = Server.ask(server + "api/", token, "{\"action\":\"ready\"}", 20);
         if (text == null) return true;
         JSONObject answer = new JSONObject(text);
-        if (answer.optBoolean("login")) { watch(this, "", "", false, 0); return false; } // logged out on the server
+        if (answer.optBoolean("login")) { watch(this, "", "", false, 0, 0); return false; } // logged out on the server
         // The person may have opened the app or logged out while the server was answering.
         if (!answer.optBoolean("ok") || appOpen || !token.equals(kept.getString("token", ""))) return false;
         Set<String> told = new HashSet<>(Arrays.asList(kept.getString("told", "").split(",")));
@@ -105,6 +122,11 @@ public class ReadyCheck extends JobService {
         }
         kept.edit().putString("told", android.text.TextUtils.join(",", all)).apply();
         look(kept, answer.optJSONArray("notices"));
+        JSONObject chat = answer.optJSONObject("chat");
+        if (chat != null && chat.getInt("id") > kept.getInt("chat", 0)) {
+            kept.edit().putInt("chat", chat.getInt("id")).apply();
+            notice(chat.getString("name"), chat.getString("text"), "chats/" + chat.getString("chat"), CHAT);
+        }
         if (news.size() == 1) notice(news.get(0).getString("id") + " is ready to approve", news.get(0).getString("text"), "review/" + news.get(0).getString("id"), NOTICE);
         if (news.size() > 1) notice(news.size() + " cows are ready to approve", "The server PC has checked them.", "review", NOTICE);
         Update.look(this, answer.optInt("apk")); // last, because the update can close this program
@@ -128,7 +150,7 @@ public class ReadyCheck extends JobService {
         NotificationManager notices = (NotificationManager) c.getSystemService(NOTIFICATION_SERVICE);
         Notification.Builder n;
         if (Build.VERSION.SDK_INT >= 26) {
-            notices.createNotificationChannel(new NotificationChannel(CHANNEL, "Decisions and cows to approve", NotificationManager.IMPORTANCE_HIGH));
+            notices.createNotificationChannel(new NotificationChannel(CHANNEL, "Decisions, messages and cows to approve", NotificationManager.IMPORTANCE_HIGH));
             n = new Notification.Builder(c, CHANNEL);
         } else n = new Notification.Builder(c).setPriority(Notification.PRIORITY_HIGH).setDefaults(Notification.DEFAULT_ALL);
         Intent open = new Intent(Intent.ACTION_VIEW, Uri.parse("incowgnito://" + page), c, MainActivity.class);

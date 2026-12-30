@@ -6,6 +6,11 @@ class AppError extends Exception {}
 require_once __DIR__ . '/notify.php';
 require_once __DIR__ . '/mail.php';
 require_once __DIR__ . '/places.php';
+require_once __DIR__ . '/chat.php';
+require_once __DIR__ . '/password.php';
+require_once __DIR__ . '/active.php';
+require_once __DIR__ . '/onetime.php';
+require_once __DIR__ . '/double.php';
 
 function q(string $sql, array $args = [])
 {
@@ -97,7 +102,7 @@ function cowView(array $c, array $history, array $health): array
         'reason' => $done ? null : $c['decision_reason'], 'decidedBy' => $c['decided_name'], 'decidedAt' => $c['decided_at'] ? strtotime($c['decided_at']) * 1000 : null,
         'marks' => json_decode($c['marks'] ?? '', true) ?: [], 'coat' => coatOf($c), 'description' => descriptionOf($c), 'history' => $rows,
         'health' => array_map(fn ($h) => ['type' => $h['type'], 'detail' => $h['detail'], 'date' => $h['record_date']], $health),
-        'hasPin' => !empty($c['pin_hash']),
+        'hasPin' => !empty($c['pin_hash']), 'activeUntil' => $done ? activeUntil($c) * 1000 : null,
     ];
 }
 
@@ -133,7 +138,7 @@ function appState(array $me): array
         'cows' => array_map(fn ($c) => cowView($c, $history[$c['id']] ?? [], $health[$c['id']] ?? [])
             // Only officials see the other registration, because it can belong to somebody else.
             + ($team ? ['check' => checkView($c), 'contact' => ['email' => $c['owner_email'], 'phone' => $c['owner_phone']]] : []) + (isset($doubles[$c['id']]) ? ['duplicates' => array_map(fn ($d) => ['id' => $d['cow_id'], 'approved' => $d['approval'] === 'approved', 'why' => $d['why']], duplicatesOf($c, $doubles))] : []), $cows),
-        'notices' => noticesOf((int) $id, 30), 'messages' => $team ? messagesOut() : [], 'mail' => mailReady(),
+        'refusals' => refusedFor($me), 'notices' => noticesOf((int) $id, 30), 'messages' => $team ? messagesOut() : [], 'mail' => mailReady(),
         'transfers' => [], 'listings' => [], 'saved' => [], 'chats' => [], 'users' => [], 'reports' => [], 'owners' => [], 'claims' => [], 'verifiedThisWeek' => 0];
 
     $sql = 'SELECT t.*, c.cow_id, c.cow_breed, s.full_name AS seller, b.full_name AS buyer, d.full_name AS decided FROM transfers t JOIN cow_registrations c ON c.id = t.cow_registration_id
@@ -147,13 +152,9 @@ function appState(array $me): array
             JOIN cow_registrations c ON c.id = l.cow_registration_id JOIN users u ON u.id = l.seller_id
             WHERE l.active = 1 AND c.approval = 'approved' AND c.record_status = 'active' AND c.user_id = l.seller_id AND u.status = 'active' ORDER BY l.id DESC");
         $state['listings'] = array_map(fn ($l) => ['id' => (string) $l['id'], 'cow' => $l['cow_id'], 'seller' => $l['full_name'], 'sellerId' => (int) $l['seller_id'], 'title' => $l['title'], 'breed' => $l['cow_breed'],
-            'gender' => genderOf($l), 'price' => (float) $l['price'], 'age' => $l['age'], 'weight' => $l['weight'], 'city' => $l['city'], 'province' => $l['province'], 'photos' => photosOf($l)], $rows);
+            'gender' => genderOf($l), 'price' => (float) $l['price'], 'age' => $l['age'], 'weight' => $l['weight'], 'city' => $l['city'], 'province' => $l['province'], 'photos' => photosOf($l)] + howFar($me['place_code'] ?? '', $l['city'], $l['province']), $rows);
         $state['saved'] = array_map(fn ($s) => (string) $s['listing_id'], q('SELECT listing_id FROM saved_listings WHERE user_id = ?', [$id]));
-        $chats = q('SELECT h.*, l.title, b.full_name AS buyer, s.full_name AS seller FROM chats h JOIN listings l ON l.id = h.listing_id JOIN users b ON b.id = h.buyer_id JOIN users s ON s.id = h.seller_id WHERE h.buyer_id = ? OR h.seller_id = ?', [$id, $id]);
-        $texts = $chats ? groupBy(q('SELECT * FROM chat_messages WHERE chat_id IN (' . implode(',', array_column($chats, 'id')) . ') ORDER BY id'), 'chat_id') : [];
-        $state['chats'] = array_map(fn ($h) => ['id' => (string) $h['id'], 'listing' => (string) $h['listing_id'], 'title' => $h['title'], 'name' => (int) $h['buyer_id'] === (int) $id ? $h['seller'] : $h['buyer'],
-            'messages' => array_map(fn ($m) => ['own' => (int) $m['user_id'] === (int) $id, 'text' => $m['body'], 'time' => date('g:i A', strtotime($m['created_at'])), 'day' => day($m['created_at']), 'at' => strtotime($m['created_at'])], $texts[$h['id']] ?? [])], $chats);
-        usort($state['chats'], fn ($a, $b) => (end($b['messages'])['at'] ?? 0) <=> (end($a['messages'])['at'] ?? 0));
+        $state['chats'] = chatsOf((int) $id);
         $state['claims'] = array_map(fn ($c) => $c['cow_id'], q("SELECT c.cow_id FROM claims m JOIN cow_registrations c ON c.id = m.cow_registration_id WHERE m.user_id = ? AND m.status = 'waiting'", [$id]));
     } else {
         $claims = groupBy(q("SELECT m.id, m.user_id, c.cow_id, c.owner_name FROM claims m JOIN cow_registrations c ON c.id = m.cow_registration_id WHERE m.status = 'waiting'"), 'user_id');
@@ -166,7 +167,8 @@ function appState(array $me): array
         }
     }
     if ($official) {
-        $state['users'] = array_map(fn ($u) => ['id' => (int) $u['id'], 'name' => $u['full_name'], 'email' => $u['email'], 'type' => TYPES[$u['user_type']],
+        $once = oneTimeEnds();
+        $state['users'] = array_map(fn ($u) => ['oneTime' => isset($once[$u['id']]) ? $once[$u['id']] * 1000 : null, 'id' => (int) $u['id'], 'name' => $u['full_name'], 'email' => $u['email'], 'type' => TYPES[$u['user_type']],
             'status' => ['active' => 'Active', 'pending' => 'For approval', 'suspended' => 'Suspended'][$u['status']]], q("SELECT * FROM users ORDER BY status = 'pending' DESC, full_name"));
         $state['reports'] = array_map(fn ($r) => ['id' => (int) $r['id'], 'kind' => $r['kind'], 'title' => $r['title'], 'detail' => $r['detail'], 'by' => $r['by_name'] ?? 'Visitor', 'about' => $r['about_name'], 'aboutId' => $r['about_id'] ? (int) $r['about_id'] : null,
             'date' => day($r['created_at']), 'done' => (bool) $r['done']], q('SELECT r.*, b.full_name AS by_name, a.full_name AS about_name FROM reports r LEFT JOIN users b ON b.id = r.by_id LEFT JOIN users a ON a.id = r.about_id ORDER BY r.id DESC LIMIT 200'));
@@ -233,16 +235,22 @@ function newReference(): string
 function tooManyTries(string $who): bool { return one('SELECT COUNT(*) AS n FROM login_attempts WHERE who = ? AND at > NOW() - INTERVAL 15 MINUTE', [$who])['n'] >= 10; }
 function countTry(string $who): void { q('INSERT INTO login_attempts (who) VALUES (?)', [$who]); q('DELETE FROM login_attempts WHERE at < NOW() - INTERVAL 1 DAY'); }
 
-/** Finds the account, or explains why it cannot be used */
-function checkLogin(string $email, string $password): array
+/** Finds the account, or explains why it cannot be used. canChoose: the page can let the person choose a new password. After a one-time password the answer has 'choose', and nobody is logged in yet. */
+function checkLogin(string $email, string $password, bool $canChoose = false): array
 {
     $email = mb_strtolower(trim($email));
     $keys = ['mail:' . $email];
     if (tooManyTries($keys[0])) throw new AppError('Too many wrong tries. Wait 15 minutes.');
     $u = one('SELECT * FROM users WHERE email = ?', [$email]);
-    if (!$u || !password_verify($password, $u['password'])) { countTry($keys[0]); throw new AppError('Wrong email or password'); }
+    $normal = $u && password_verify($password, $u['password']);
+    $once = $u && !$normal ? oneTimeOf((int) $u['id']) : null;
+    if (!$normal && (!$once || !password_verify($password, $once['password_hash']))) { countTry($keys[0]); throw new AppError('Wrong email or password'); }
     if ($u['status'] === 'pending') throw new AppError('A Market Official must approve this account first');
     if ($u['status'] === 'suspended') throw new AppError('This account is suspended. Contact the municipal office.');
+    if (!$normal) {
+        if (!$canChoose) throw new AppError('This is a one-time password. Log in with it on the website and choose your own password. Then use that one here.');
+        return ['choose' => chooseKey($u)] + $u;
+    }
     logAction($u, 'login', 'Logged in');
     return $u;
 }
@@ -332,7 +340,8 @@ function decideCow(array $me, string $id, string $status, string $reason, string
     });
 }
 
-/** Market Officials approve new officials, and suspend or restore accounts */
+const OFFICIALS_ARE_ADDED = 'Market Officials cannot sign up. Ask a Market Official at the municipal office to add your account.';
+/** Market Officials suspend or restore accounts, and answer requests from before officials could no longer sign up */
 function setUserStatus(array $me, int $id, string $to): void
 {
     mustBe($me, 'admin');
@@ -350,12 +359,12 @@ function setUserStatus(array $me, int $id, string $to): void
             if ($to === 'suspended') $say('Your account is suspended', 'You cannot log in now. For questions, go to the municipal office.');
             elseif ($u['status'] !== 'active') $say($u['status'] === 'pending' ? 'Your account is approved' : 'Your account is active again', 'You can log in now.');
         } else throw new AppError('This account was already changed');
-        if ($to === 'suspended') q('DELETE FROM app_tokens WHERE user_id = ?', [$id]);
+        if ($to === 'suspended') { q('DELETE FROM app_tokens WHERE user_id = ?', [$id]); endOneTime($id, 'cancelled'); }
         logAction($me, 'account', ['active' => $u['status'] === 'pending' ? 'Approved an account' : 'Restored an account', 'suspended' => 'Suspended an account', 'declined' => 'Declined an account'][$to], null, "{$u['full_name']}, {$u['email']}", ['Status' => [$names[$u['status']], $names[$to]]]);
     });
 }
 
-/** A Market Official adds another one. Returns the first password, which is shown once. */
+/** A Market Official adds another one. Returns a one-time password: the new official chooses their own at the first log-in. */
 function addOfficial(array $me, string $name, string $email): string
 {
     mustBe($me, 'admin');
@@ -364,27 +373,12 @@ function addOfficial(array $me, string $name, string $email): string
     if ($name === '') throw new AppError('Write the full name');
     if (!filter_var($email, FILTER_VALIDATE_EMAIL)) throw new AppError('Enter a valid email address');
     if (one('SELECT 1 AS x FROM users WHERE email = ?', [$email])) throw new AppError('This email already has an account');
-    $password = 'Cow-' . bin2hex(random_bytes(4));
-    together(function () use ($me, $name, $email, $password) {
-        q("INSERT INTO users (full_name, email, password, user_type) VALUES (?, ?, ?, 'admin')", [$name, $email, password_hash($password, PASSWORD_DEFAULT)]);
+    return together(function () use ($me, $name, $email) {
+        q("INSERT INTO users (full_name, email, password, user_type) VALUES (?, ?, ?, 'admin')", [$name, $email, password_hash(bin2hex(random_bytes(32)), PASSWORD_DEFAULT)]); // nobody knows this one
+        $id = lastId();
         logAction($me, 'account', 'Added a Market Official', null, "$name, $email");
+        return makeOneTime($me, $id);
     });
-    return $password;
-}
-
-function newPasswordFor(array $me, int $id): string
-{
-    mustBe($me, 'admin');
-    $u = one("SELECT * FROM users WHERE id = ? AND status = 'active' AND id <> ?", [$id, $me['id']]) ?? throw new AppError('User not found');
-    $password = 'Cow-' . bin2hex(random_bytes(4));
-    together(function () use ($me, $u, $password) {
-        q('UPDATE users SET password = ? WHERE id = ?', [password_hash($password, PASSWORD_DEFAULT), $u['id']]);
-        q('DELETE FROM app_tokens WHERE user_id = ?', [$u['id']]);
-        logAction($me, 'account', 'Gave a new password', null, "{$u['full_name']}, {$u['email']}");
-        // The password itself is never sent. It is given in person.
-        tellUser((int) $u['id'], 'Your password was changed', 'A Market Official gave you a new password. If you did not ask for it, go to the municipal office.', '/account');
-    });
-    return $password;
 }
 
 // ---- Work that only the server PC does: identifying, describing (BLIP) and reading certificates (OCR) ----
@@ -791,9 +785,9 @@ function refuseSecondTime(array $photos, string $certificate, ?int $ownerId, str
 {
     // sender: who sends it, and the email and phone of an owner without an account. They and the official in charge get the reason.
     $refuse = function (array $o, string $why) use ($ownerId, $ownerName, $official, $sender) {
-        if ($sender) together(fn () => tellSentAgain($sender['by'], $o, $why, $ownerId, $ownerName, $sender['email'] ?? null, $sender['phone'] ?? null));
-        if (!$official && (int) $o['user_id'] !== $ownerId) throw new AppError('These photos are already used in another registration. Take new photos of your cow, or ask the office for help.');
-        throw new AppError("This cow is already registered as {$o['cow_id']}. It was not sent again." . ($o['approval'] === 'correction' ? ' Open that cow and correct it.' : ''));
+        $told = $sender ? ' ' . together(fn () => tellSentAgain($sender['by'], $o, $why, $ownerId, $ownerName, $sender['email'] ?? null, $sender['phone'] ?? null)) : '';
+        if (!$official && (int) $o['user_id'] !== $ownerId) throw new AppError('These photos are already used in another registration. Take new photos of your cow, or ask the office for help.' . $told);
+        throw new AppError("This cow is already registered as {$o['cow_id']}. Reason: $why. It was not saved again." . ($o['approval'] === 'correction' ? ' Open that cow and correct it.' : '') . $told);
     };
     if ($key = certKey($certificate)) {
         foreach (q("SELECT * FROM cow_registrations WHERE approval <> 'rejected' AND id <> ? AND (user_id = ? OR (user_id IS NULL AND LOWER(owner_name) = LOWER(?)))", [$except, $ownerId, trim($ownerName)]) as $o) {
@@ -801,24 +795,6 @@ function refuseSecondTime(array $photos, string $certificate, ?int $ownerId, str
         }
     }
     foreach (compareCow($photos, $except, false) ?? [] as $number => $m) if (count($m['same']) > 1) $refuse(one('SELECT * FROM cow_registrations WHERE cow_id = ?', [$number]), 'The same photos were used');
-}
-
-/** An official takes back a cow that was approved twice. The other registration stays. */
-function removeDuplicate(array $me, string $id, string $keep): void
-{
-    mustBe($me, 'admin');
-    mustBeServerPc();
-    together(function () use ($me, $id, $keep) {
-        q("SELECT GET_LOCK('incow_decide', 30)");
-        $c = one(COW . ' WHERE c.cow_id = ?', [$id]) ?? throw new AppError('Cow not found');
-        if ((int) $c['user_id'] === (int) $me['id']) throw new AppError('Another Market Official must do this, because you own this cow');
-        if (!array_filter(duplicatesOf($c), fn ($d) => $d['cow_id'] === $keep && $d['approval'] === 'approved')) throw new AppError('These two are not the same cow, or the other one is not approved');
-        if (openTransfer($c)) throw new AppError('This cow is being transferred. Finish or cancel the transfer first.');
-        q("UPDATE cow_registrations SET approval = 'rejected', decision_reason = ?, decided_by = ?, decided_at = NOW() WHERE id = ?", ["Registered twice. The valid registration is $keep.", $me['id'], $c['id']]);
-        q('UPDATE listings SET active = 0 WHERE cow_registration_id = ?', [$c['id']]);
-        logAction($me, 'cow', 'Removed a double registration', $id, ownerOf($c), ['Status' => ['Approved', 'Rejected'], 'Kept' => ['', $keep]]);
-        tellOwner($c, "$id was removed", "This cow was registered twice. The valid registration is $keep. The certificate of $id is no longer valid.");
-    });
 }
 
 /** Takes wrong patches and marks off the certificate. ids: for example ['L2'] */

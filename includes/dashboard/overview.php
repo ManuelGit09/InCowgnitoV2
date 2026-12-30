@@ -147,6 +147,13 @@
                 <span>View My Cows</span>
                 <small><?php echo $total_cows; ?> cows</small>
             </a>
+            <?php if($connected): ?>
+            <a href="dashboard.php?section=rejected" class="action-btn">
+                <i class="fas fa-times-circle"></i>
+                <span>Rejected registrations</span>
+                <small>What was not accepted, and why</small>
+            </a>
+            <?php endif; ?>
             <a href="get-app.php" class="action-btn">
                 <i class="fas fa-download"></i>
                 <span>Download the app</span>

@@ -21,8 +21,45 @@ const ProfileFact = ({ label, value }) => (
   </div>
 )
 
+/** The rows of the Account page, grouped by what they are for: [group, rows][] */
+function settingsFor({ me, unread, unreadChats, apk, website }) {
+  const farmer = me.role === 'farmer'
+  const update = phone && apk > phone.version
+  return [
+    ['Account privacy', [
+      { icon: 'pencil', title: 'Edit profile', to: '/account/edit', text: 'Your name, photo, email and address' },
+      { icon: 'lock', title: 'Change password', to: '/account/password', text: 'Keep your account safe' },
+    ]],
+    ['Messages and notifications', [
+      { icon: 'message', title: 'Notifications', to: '/notices', text: unread ? `${unread} not read yet` : farmer ? 'Decisions about your cows' : 'News about cows and transfers' },
+      ...(farmer
+        ? [{ icon: 'users', title: 'Messages', to: '/chats', text: unreadChats ? `${unreadChats} new` : 'Marketplace chats and transfers' }]
+        : [{ icon: 'mail', title: 'Messages to owners', to: '/messages', text: 'Emails, texts and calls about decisions' },
+          { icon: 'warning', title: 'Reports and messages', to: '/reports', text: 'Reports from users and questions' }]),
+    ]],
+    ...(farmer ? [] : [['Owners and accounts', [
+      { icon: 'user', title: 'Owners', to: '/owners', text: 'Farmers, their cows, receipts and PINs' },
+      { icon: 'users', title: 'Users', to: '/users', text: 'Add officials, suspend accounts' },
+    ]]]),
+    [farmer ? 'Cows and ownership' : 'Check a cow', [
+      ...(farmer ? [{ icon: 'doc', title: 'Add a cow with a receipt', to: '/claim', text: 'Link a cow that an official registered for you' }] : []),
+      { icon: 'search', title: 'Whose Cow?', to: '/whose-cow', text: 'Find a registered cow and its owner' },
+      ...(farmer ? [] : [{ icon: 'scan', title: 'Verify a certificate', to: '/verify', text: 'Scan a QR code or enter a reference' }]),
+    ]],
+    ['History', [
+      { icon: 'clipboard', title: 'Action history', to: '/history', text: farmer ? 'Decisions on your cows, and who decided' : 'Approved or rejected, and who decided' },
+      ...(farmer ? [{ icon: 'clock', title: 'Ownership history', to: '/account/history', text: 'View recorded transfers' }] : []),
+    ]],
+    ['App', [
+      ...(phone ? [{ icon: 'download', title: update ? 'Update the app' : 'App updates', to: '/update', text: update ? 'A new version is ready' : 'Automatic update on or off' }] : []),
+      ...(!phone && apk > 0 ? [{ icon: 'download', title: 'Download the app', onClick: () => window.open(`${website}get-app.php`, '_self'), text: 'Install it on an Android phone' }] : []),
+    ]],
+  ].filter(([, rows]) => rows.length)
+}
+
 export function Account() {
-  const { me: user, myCows, waiting, logout, apk, website, unread } = useStore()
+  const store = useStore()
+  const { me: user, myCows, waiting, logout } = store
   const navigate = useNavigate()
   const [asking, setAsking] = useState(false)
   const farmer = user.role === 'farmer'
@@ -45,21 +82,12 @@ export function Account() {
           {farmer ? <ProfileFact label="Total registrations" value={myCows.length} /> : <ProfileFact label="Office" value={user.place || 'Not set'} />}
         </div>
       </section>
-      <SectionTitle>Settings</SectionTitle>
-      <ListRow icon="pencil" title="Edit profile" to="/account/edit">Update your name, photo, and email</ListRow>
-      <ListRow icon="lock" title="Change password" to="/account/password" />
-      <ListRow icon="message" title="Notifications" to="/notices">{unread ? `${unread} not read yet` : 'Decisions about your cows'}</ListRow>
-      <ListRow icon="clipboard" title="Action history" to="/history">{farmer ? 'Decisions on your cows, and who decided' : 'Approved or rejected, and who decided'}</ListRow>
-      {!farmer && <ListRow icon="mail" title="Messages to owners" to="/messages">Emails, texts and calls about decisions</ListRow>}
-      {farmer && <ListRow icon="clock" title="Ownership history" to="/account/history">View recorded transfers</ListRow>}
-      {farmer && <ListRow icon="doc" title="Add a cow with a receipt" to="/claim">Link a cow that an official registered for you</ListRow>}
-      <ListRow icon="search" title="Whose Cow?" to="/whose-cow">Find a registered cow and its owner</ListRow>
-      {!farmer && <ListRow icon="scan" title="Verify a certificate" to="/verify">Scan a QR code or enter a reference</ListRow>}
-      {user.role === 'official' && <ListRow icon="user" title="Owners" to="/owners">Farmers, their cows, receipts and PINs</ListRow>}
-      {user.role === 'official' && <ListRow icon="users" title="Users" to="/users">Approve, suspend and add accounts</ListRow>}
-      {user.role === 'official' && <ListRow icon="warning" title="Reports and messages" to="/reports">Reports from users and questions</ListRow>}
-      {phone && <ListRow icon="download" title={apk > phone.version ? 'Update the app' : 'App updates'} to="/update">{apk > phone.version ? 'A new version is ready' : 'Automatic update on or off'}</ListRow>}
-      {!phone && apk > 0 && <ListRow icon="download" title="Download the app" onClick={() => window.open(`${website}get-app.php`, '_self')}>Install it on an Android phone</ListRow>}
+      {settingsFor(store).map(([title, rows]) => (
+        <section key={title} className="flex shrink-0 flex-col gap-9 pt-6">
+          <SectionTitle>{title}</SectionTitle>
+          {rows.map(({ text, ...row }) => <ListRow key={row.title} {...row}>{text}</ListRow>)}
+        </section>
+      ))}
       <Button variant="secondary" icon="logout" onClick={() => (waiting ? setAsking(true) : leave())} className="w-full">Log out</Button>
       {asking && (
         <Sheet title="Log out now?" onClose={() => setAsking(false)}>

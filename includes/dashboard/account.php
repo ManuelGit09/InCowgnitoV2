@@ -85,7 +85,8 @@
             </div>
             <div class="form-group">
                 <label class="form-label">New Password</label>
-                <input type="password" class="form-control" name="new_password" required minlength="6">
+                <input type="password" class="form-control" name="new_password" required minlength="8">
+                <small class="why" style="max-width: none;">At least 8 characters, with a capital letter, a small letter, a number and a symbol.</small>
             </div>
             <div class="form-group">
                 <label class="form-label">Confirm New Password</label>

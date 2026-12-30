@@ -16,7 +16,7 @@ export function useWebsite() {
 /** Screens that the website has as its own page */
 const twins = {
   '/': 'overview', '/login': 'overview', '/home': 'overview', '/official': 'overview', // dashboard.php opens the log-in when needed
-  '/cows': 'my_cows', '/reviews': 'reviews', '/account': 'account', '/users': 'people', '/register/owner': 'registry', '/notices': 'notices', '/history': 'history', '/messages': 'messages',
+  '/cows': 'my_cows', '/reviews': 'reviews', '/account': 'account', '/users': 'people', '/register/owner': 'registry', '/notices': 'notices', '/history': 'history', '/messages': 'messages', '/rejected': 'rejected',
 }
 export const websitePage = (path) => {
   const review = path.match(/^\/reviews\/(.+)$/)
@@ -27,15 +27,15 @@ export const websitePage = (path) => {
 }
 
 /** The same menu as $menu and $app_pages in dashboard.php: [address or section, icon, name, count] */
-const menuFor = (role, waiting, mine, unread, texts) => (role === 'farmer'
+const menuFor = (role, waiting, mine, unread, texts, chats) => (role === 'farmer'
   ? [
     [['overview', 'fa-home', 'Overview'], ['registry', 'fa-plus-circle', 'Pre-register a cow'], ['my_cows', 'fa-cow', 'My Cows', mine], ['notices', 'fa-bell', 'Notifications', unread], ['history', 'fa-history', 'Action history'], ['account', 'fa-user-cog', 'Account']],
     'Buy, sell and check',
-    [['/market', 'fa-store', 'Marketplace'], ['/chats', 'fa-comments', 'Messages'], ['/transfers', 'fa-exchange-alt', 'Transfers'], ['/claim', 'fa-receipt', 'Add a cow by receipt'], ['/verify/reference', 'fa-shield-alt', 'Verify ownership']],
+    [['/market', 'fa-store', 'Marketplace'], ['/chats', 'fa-comments', 'Messages', chats], ['/transfers', 'fa-exchange-alt', 'Transfers'], ['/claim', 'fa-receipt', 'Add a cow by receipt'], ['/verify/reference', 'fa-shield-alt', 'Verify ownership']],
   ] : [
     [['overview', 'fa-home', 'Overview'], ['reviews', 'fa-clipboard-check', 'Cows to approve', waiting], ['registry', 'fa-plus-circle', 'Register for a farmer'], ...(mine ? [['my_cows', 'fa-cow', 'My Cows', mine]] : []), ['notices', 'fa-bell', 'Notifications', unread], ['messages', 'fa-envelope', 'Messages to owners', texts], ['history', 'fa-history', 'Action history'], ['people', 'fa-user-shield', 'Accounts'], ['account', 'fa-user-cog', 'My account']],
     'Office work',
-    [['/transfers', 'fa-exchange-alt', 'Transfers'], ['/registry', 'fa-search', 'All cattle'], ['/registry/map', 'fa-map-marker-alt', 'Cattle map'], ['/owners', 'fa-users', 'Owners'], ['/reports', 'fa-flag', 'Reports and messages'], ['/verify/reference', 'fa-shield-alt', 'Verify ownership']],
+    [['/trends', 'fa-chart-line', 'Trends and charts'], ['/transfers', 'fa-exchange-alt', 'Transfers'], ['/registry', 'fa-search', 'All cattle'], ['/registry/map', 'fa-map-marker-alt', 'Cattle map'], ['/owners', 'fa-users', 'Owners'], ['/reports', 'fa-flag', 'Reports and messages'], ['/verify/reference', 'fa-shield-alt', 'Verify ownership']],
   ])
 
 /** Which menu line belongs to the open page */
@@ -83,7 +83,7 @@ const isSide = (child) => child.props?.className?.includes('web-side')
 
 /** Frame of a website page. The screen's TopBar and Heading become the back link and the banner. */
 export default function WebsitePage({ children, dark, actions, nav }) {
-  const { me, cows, myCows, online, draft, setDraft, unread, messages } = useStore()
+  const { me, cows, myCows, online, draft, setDraft, unread, unreadChats, messages } = useStore()
   const { pathname } = useLocation()
   const parts = Children.toArray(children)
   const bar = parts.find((c) => c.type === TopBar)?.props ?? {}
@@ -91,7 +91,7 @@ export default function WebsitePage({ children, dark, actions, nav }) {
   const rest = parts.filter((c) => c.type !== TopBar && c.type !== Heading)
   const side = rest.filter(isSide)
 
-  const menu = menuFor(me?.role, cows.filter((c) => c.status === 'Pending review').length, myCows.length, unread || undefined, messages.filter((m) => m.status === 'todo').length || undefined)
+  const menu = menuFor(me?.role, cows.filter((c) => c.status === 'Pending review').length, myCows.length, unread || undefined, messages.filter((m) => m.status === 'todo').length || undefined, unreadChats || undefined)
   const inMenu = menu[2].some(([to]) => to === pathname)
   // The pages of the menu need no back link. Checking by reference number is the first page of "Verify ownership".
   const back = pathname === '/verify' ? ['Enter a reference number', '/verify/reference'] : !inMenu && bar.to && [bar.from ?? bar.label, bar.to === '/verify' ? '/verify/reference' : bar.to]

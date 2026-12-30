@@ -401,6 +401,20 @@ a.status-tab { text-decoration: none; }
 .double-photos img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 12px; }
 .double-photos figcaption { margin-top: 4px; color: var(--muted); font-size: 12px; }
 .double form { display: inline-block; }
+.double-facts { width: 100%; margin: 4px 0 14px; border-collapse: collapse; font-size: 14px; }
+.double-facts th, .double-facts td { padding: 9px 12px; border-bottom: 1px solid var(--line); text-align: left; }
+.double-facts tbody th { color: var(--muted); font-weight: 500; }
+.double-facts .differs td { background: var(--cream); font-weight: 600; }
+.double form.double-choice { display: grid; gap: 14px; max-width: 760px; }
+.double-choice fieldset { display: grid; gap: 8px; margin: 0; padding: 0; border: 0; }
+.double-choice legend { margin-bottom: 8px; font-weight: 600; }
+.double-choice fieldset label, .double-sure { display: flex; align-items: flex-start; gap: 10px; min-height: 48px; padding: 12px 14px; border-radius: 13px; box-shadow: var(--card); cursor: pointer; }
+.double-choice fieldset label:has(:checked) { background: var(--blush); }
+.double-choice small { color: var(--muted); font-size: 13px; font-weight: 400; }
+.double-choice fieldset small { display: block; margin-top: 2px; }
+.double-choice [type=radio], .double-choice [type=checkbox] { flex: none; width: 18px; height: 18px; margin: 1px 0 0; accent-color: var(--maroon); }
+.double-reason { display: grid; gap: 6px; font-weight: 600; }
+.double-reason input { width: 100%; min-height: 48px; padding: 0 13px; border: 1px solid var(--line); border-radius: 12px; background: #fff; color: var(--ink); font: inherit; font-weight: 400; }
 .double .btn { margin: 0 6px 6px 0; }
 @media (max-width: 700px) { .double-photos { grid-template-columns: 1fr 1fr; } }
 .photo-choice { width: min(440px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); margin: auto; padding: 22px; border: 0; border-radius: 20px; background: #fff; color: var(--ink); overflow-y: auto; }

@@ -21,7 +21,7 @@ function rolesPost(array $me): ?string
     $do = $_POST['role_action'] ?? null;
     if (!is_string($do)) return null;
     $in = fn (string $k) => is_string($_POST[$k] ?? null) ? trim($_POST[$k]) : '';
-    $back = ['decide' => 'reviews&id=' . rawurlencode($in('id')), 'remove_duplicate' => 'reviews&id=' . rawurlencode($in('id')), 'owner_contact' => 'reviews&id=' . rawurlencode($in('id')), 'message_told' => 'messages', 'set_owner' => 'registry&owner=1'][$do] ?? 'people';
+    $back = ['decide' => 'reviews&id=' . rawurlencode($in('id')), 'double_settle' => 'reviews&id=' . rawurlencode($in('id')), 'owner_contact' => 'reviews&id=' . rawurlencode($in('id')), 'message_told' => 'messages', 'set_owner' => 'registry&owner=1'][$do] ?? 'people';
     try {
         if (!hash_equals($_SESSION['form_key'] ?? random_bytes(8), $in('form_key'))) throw new AppError('This page was open too long. Please try again.');
         switch ($do) {
@@ -30,9 +30,10 @@ function rolesPost(array $me): ?string
                 $_SESSION['success'] = h($in('id')) . ['approved' => ' is approved. The owner can now open the certificate.', 'correction' => ' was sent back for correction.', 'rejected' => ' was rejected.'][$in('status')]
                     . ' ' . h(howTold(one(COW . ' WHERE c.cow_id = ?', [$in('id')])));
                 return 'reviews';
-            case 'remove_duplicate':
-                removeDuplicate($me, $in('id'), $in('keep'));
-                $_SESSION['success'] = h($in('id')) . ' was removed. ' . h($in('keep')) . ' stays registered.';
+            case 'double_settle':
+                settleDouble($me, $in('id'), $in('other'), $in('keep'), $in('reason'), $in('sure') === '1');
+                $_SESSION['success'] = $in('keep') === 'both' ? 'Saved. ' . h($in('id')) . ' and ' . h($in('other')) . ' are different cows. Both stay registered.'
+                    : h($in('keep') === $in('id') ? $in('other') : $in('id')) . ' was removed. ' . h($in('keep')) . ' stays registered.';
                 return 'reviews&tab=double';
             case 'owner_contact':
                 saveContact($me, $in('id'), $in('owner_email'), $in('owner_phone'));
@@ -55,9 +56,15 @@ function rolesPost(array $me): ?string
                 $_SESSION['one_time'] = ['name' => $in('name'), 'email' => mb_strtolower($in('email')), 'password' => $password];
                 return 'people';
             case 'password_reset':
+                $back = 'people&give=' . (int) $in('id');
+                if ($in('sure') !== '1') throw new AppError('Tick that you checked the ID and the account');
                 $password = newPasswordFor($me, (int) $in('id'));
                 $u = one('SELECT full_name, email FROM users WHERE id = ?', [$in('id')]);
-                $_SESSION['one_time'] = ['name' => $u['full_name'], 'email' => $u['email'], 'password' => $password];
+                $_SESSION['one_time'] = ['name' => $u['full_name'], 'email' => $u['email'], 'password' => $password, 'id' => (int) $in('id')];
+                return 'people';
+            case 'password_cancel':
+                cancelOneTime($me, (int) $in('id'));
+                $_SESSION['success'] = 'The one-time password is cancelled. The password of this person did not change.';
                 return 'people';
         }
         throw new AppError('Unknown action');
@@ -144,6 +151,8 @@ function teamHome(array $me, int $ownCows): void
                 <a href="dashboard.php?section=reviews" class="action-btn"><i class="fas fa-clipboard-check"></i><span>Cows to approve</span><small>Approve, send back or reject</small></a>
                 <a href="dashboard.php?section=registry&amp;owner=1" class="action-btn"><i class="fas fa-plus"></i><span>Register for a farmer</span><small>Approve it after the server check</small></a>
                 <a href="dashboard.php?section=people" class="action-btn"><i class="fas fa-user-shield"></i><span>Accounts</span><small>Officials and farmers</small></a>
+                <a href="app/?web=1#/trends" class="action-btn"><i class="fas fa-chart-line"></i><span>Trends and charts</span><small>Registrations and decisions over time</small></a>
+                <a href="dashboard.php?section=rejected" class="action-btn"><i class="fas fa-times-circle"></i><span>Rejected registrations</span><small>Rejected, or already registered</small></a>
                 <a href="app/?web=1#/verify/reference" class="action-btn"><i class="fas fa-shield-alt"></i><span>Verify ownership</span><small>Check a reference number</small></a>
                 <a href="get-app.php" class="action-btn"><i class="fas fa-download"></i><span>Download the app</span><small>For Android phones</small></a>
                 <?php if ($ownCows): ?><a href="dashboard.php?section=my_cows" class="action-btn"><i class="fas fa-cow"></i><span>My Cows</span><small>Cows you own yourself</small></a><?php endif; ?>
@@ -207,11 +216,27 @@ function reviewPage(array $me, string $id): void
             <?php endif; endforeach; endforeach; ?>
         </div>
         <a class="btn btn-secondary" href="dashboard.php?section=reviews&amp;id=<?= rawurlencode($d['cow_id']) ?>">Open <?= h($d['cow_id']) ?></a>
-        <?php if ($server && $c['approval'] === 'approved' && $d['approval'] === 'approved'): ?>
-        <form method="post" onsubmit="return confirm('Remove <?= h($c['cow_id']) ?>? Its certificate stops being valid. <?= h($d['cow_id']) ?> stays registered.')">
-            <?= formKey() ?><input type="hidden" name="role_action" value="remove_duplicate"><input type="hidden" name="id" value="<?= h($c['cow_id']) ?>"><input type="hidden" name="keep" value="<?= h($d['cow_id']) ?>">
-            <button class="btn btn-secondary danger">Remove <?= h($c['cow_id']) ?>, keep <?= h($d['cow_id']) ?></button>
+        <?php if ($c['approval'] === 'approved' && $d['approval'] === 'approved'): ?>
+        <div class="table-container"><table class="double-facts">
+            <thead><tr><th scope="col">Compare</th><th scope="col"><?= h($c['cow_id']) ?></th><th scope="col"><?= h($d['cow_id']) ?></th></tr></thead>
+            <tbody><?php foreach (doubleFacts($c, $d) as $what => [$one, $two]): ?><tr <?= $one !== $two ? 'class="differs"' : '' ?>><th scope="row"><?= h($what) ?></th><td><?= h($one) ?></td><td><?= h($two) ?></td></tr><?php endforeach; ?></tbody>
+        </table></div>
+        <?php if (in_array((int) $me['id'], [(int) $c['user_id'], (int) $d['user_id']], true)): ?><p class="note warn">You own one of these cows, so another Market Official must settle this.</p>
+        <?php else: ?>
+        <form method="post" class="double-choice">
+            <?= formKey() ?><input type="hidden" name="role_action" value="double_settle"><input type="hidden" name="id" value="<?= h($c['cow_id']) ?>"><input type="hidden" name="other" value="<?= h($d['cow_id']) ?>">
+            <fieldset>
+                <legend>What did you find?</legend>
+                <?php foreach ([[$c['cow_id'], $d['cow_id']], [$d['cow_id'], $c['cow_id']]] as [$stay, $go]): ?>
+                <label><input type="radio" name="keep" value="<?= h($stay) ?>" required> <span><strong>Same cow. Keep <?= h($stay) ?></strong><small><?= h($go) ?> is removed, its certificate stops being valid, and its owner is told.</small></span></label>
+                <?php endforeach; ?>
+                <label><input type="radio" name="keep" value="both" required> <span><strong>Different cows. Keep both</strong><small>The warning goes away. Write how you know it.</small></span></label>
+            </fieldset>
+            <label class="double-reason">Reason <small>(needed when they are different cows)</small><input type="text" name="reason" maxlength="250" placeholder="Example: I saw both cows. The brands are different."></label>
+            <label class="double-sure"><input type="checkbox" name="sure" value="1" required> I compared the photos and the papers of both</label>
+            <button class="btn btn-primary">Save the decision</button>
         </form>
+        <?php endif; ?>
         <?php elseif ($c['approval'] === 'pending' && !$why): ?>
         <form method="post">
             <?= formKey() ?><input type="hidden" name="role_action" value="decide"><input type="hidden" name="id" value="<?= h($c['cow_id']) ?>"><input type="hidden" name="status" value="rejected"><input type="hidden" name="reason" value="This cow is already registered as <?= h($d['cow_id']) ?>.">
@@ -375,17 +400,33 @@ function peoplePage(array $me): void
     $new = array_filter($users, fn ($u) => $u['status'] === 'pending');
     $once = $_SESSION['one_time'] ?? null;
     unset($_SESSION['one_time']);
+    $ends = oneTimeEnds();
+    $give = current(array_filter($users, fn ($u) => $u['status'] === 'active' && (int) $u['id'] === (int) ($_GET['give'] ?? 0) && (int) $u['id'] !== (int) $me['id']));
     $button = function (array $u, string $status, string $label, string $class = 'btn-action', string $ask = '') {
         echo '<form method="post"' . ($ask ? ' onsubmit="return confirm(\'' . h($ask) . '\')"' : '') . '>' . formKey() . '<input type="hidden" name="id" value="' . (int) $u['id'] . '">'
-            . '<input type="hidden" name="role_action" value="' . ($status === 'password' ? 'password_reset' : 'user_status') . '"><button class="' . $class . '" name="status" value="' . $status . '">' . $label . '</button></form>';
+            . '<input type="hidden" name="role_action" value="' . ($status === 'cancel' ? 'password_cancel' : 'user_status') . '"><button class="' . $class . '" name="status" value="' . $status . '">' . $label . '</button></form>';
     }; ?>
-    <div class="page-header"><h1>Accounts</h1><p>Approve or add Market Officials, and suspend accounts.</p></div>
+    <div class="page-header"><h1>Accounts</h1><p>Add Market Officials, and suspend accounts. Nobody can sign up as a Market Official.</p></div>
     <?php if ($once): ?>
-    <div class="id-card"><span class="eyebrow">Shown only once</span><strong><?= h($once['password']) ?></strong><p>Password of <?= h($once['name']) ?> (<?= h($once['email']) ?>). Give it to them in person. They can change it on their Account page.</p></div>
+    <div class="id-card"><span class="eyebrow">One-time password, shown only once</span><strong><?= h($once['password']) ?></strong><p>For <?= h($once['name']) ?> (<?= h($once['email']) ?>). Give it to them in person. It works for <?= ONE_TIME_HOURS ?> hours. When they log in with it, they must choose their own password.</p></div>
+    <?php if (isset($once['id'])): ?><div class="person"><span class="review-text"><strong>Wrong account, or pressed by accident?</strong><small>Cancel it. The password of <?= h($once['name']) ?> has not changed.</small></span><span class="person-actions"><?php $button($once, 'cancel', 'Cancel this password', 'btn-action btn-delete'); ?></span></div><?php endif; ?>
+    <?php endif; ?>
+    <?php if ($give): ?>
+    <section class="quick-actions-section">
+        <a class="back-link" href="dashboard.php?section=people"><i class="fas fa-arrow-left"></i> All accounts</a>
+        <div class="section-header"><h2>Make a one-time password for this person?</h2></div>
+        <div class="person"><span class="review-text"><strong><?= h($give['full_name']) ?></strong><small><?= TYPES[$give['user_type']] ?> · <?= h($give['email']) ?><?= $give['place'] ? ' · ' . h($give['place']) : '' ?></small></span></div>
+        <p class="note">Their old password keeps working until they choose a new one. You can cancel it until then.</p>
+        <form method="post">
+            <?= formKey() ?><input type="hidden" name="role_action" value="password_reset"><input type="hidden" name="id" value="<?= (int) $give['id'] ?>">
+            <label class="checkbox-label agree"><input type="checkbox" name="sure" value="1" required> <span>I checked the ID. This is the right account.</span></label>
+            <div class="person-actions"><button class="btn btn-primary"><i class="fas fa-key"></i> Make the password</button><a class="btn btn-secondary" href="dashboard.php?section=people">No, go back</a></div>
+        </form>
+    </section>
     <?php endif; ?>
     <?php if ($new): ?>
     <section class="quick-actions-section">
-        <div class="section-header"><h2>New Market Officials</h2></div>
+        <div class="section-header"><h2>Older requests to be a Market Official</h2></div>
         <?php foreach ($new as $u): ?>
         <div class="person"><span class="review-text"><strong><?= h($u['full_name']) ?></strong><small><?= h($u['email']) ?> · asked on <?= h(day($u['created_at'])) ?></small></span>
             <span class="person-actions"><?php $button($u, 'active', 'Approve', 'btn-action btn-view'); $button($u, 'declined', 'Decline', 'btn-action btn-delete', 'Decline and remove this request?'); ?></span></div>
@@ -404,10 +445,10 @@ function peoplePage(array $me): void
     <section class="quick-actions-section">
         <div class="section-header"><h2>All accounts</h2></div>
         <?php foreach ($users as $u): if ($u['status'] === 'pending') continue; $self = (int) $u['id'] === (int) $me['id']; ?>
-        <div class="person"><span class="review-text"><strong><?= h($u['full_name']) ?><?= $self ? ' (you)' : '' ?></strong><small><?= TYPES[$u['user_type']] ?> · <?= h($u['email']) ?></small></span>
+        <div class="person"><span class="review-text"><strong><?= h($u['full_name']) ?><?= $self ? ' (you)' : '' ?></strong><small><?= TYPES[$u['user_type']] ?> · <?= h($u['email']) ?><?= isset($ends[$u['id']]) ? '<br>One-time password works until ' . date('j M, g:i A', $ends[$u['id']]) : '' ?></small></span>
             <span class="chip <?= $u['status'] === 'active' ? 'ok' : 'no' ?>"><?= $u['status'] === 'active' ? 'Active' : 'Suspended' ?></span>
             <?php if (!$self): ?><span class="person-actions"><?php
-                if ($u['status'] === 'active') { $button($u, 'password', 'New password', 'btn-action', 'Check their ID first. The old password stops working. Continue?'); $button($u, 'suspended', 'Suspend', 'btn-action btn-delete', 'Suspend this account?'); }
+                if ($u['status'] === 'active') { if (isset($ends[$u['id']])) $button($u, 'cancel', 'Cancel one-time password'); else echo '<a class="btn-action" href="dashboard.php?section=people&amp;give=' . (int) $u['id'] . '">New password</a>'; $button($u, 'suspended', 'Suspend', 'btn-action btn-delete', 'Suspend this account?'); }
                 else $button($u, 'active', 'Allow again'); ?></span><?php endif; ?></div>
         <?php endforeach; ?>
     </section><?php

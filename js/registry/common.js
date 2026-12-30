@@ -96,10 +96,10 @@ function showConfirmModal(cowId, action, message, title) {
 
     // Set icon and button style based on action
     if (action === 'restore') {
-        modalIcon.className = 'fas fa-undo-alt';
+        modalIcon.className = 'fas fa-check-circle';
         modalIcon.style.color = '#28a745';
         confirmBtn.className = 'btn-action btn-restore';
-        confirmBtn.innerHTML = '<i class="fas fa-undo"></i> Yes, Restore';
+        confirmBtn.innerHTML = '<i class="fas fa-check"></i> Yes, active';
     } else if (action === 'inactive') {
         modalIcon.className = 'fas fa-pause-circle';
         modalIcon.style.color = '#ffc107';
@@ -109,7 +109,7 @@ function showConfirmModal(cowId, action, message, title) {
         modalIcon.className = 'fas fa-exclamation-triangle';
         modalIcon.style.color = '#dc3545';
         confirmBtn.className = 'btn-action btn-delete';
-        confirmBtn.innerHTML = '<i class="fas fa-trash"></i> Yes, Permanently Delete';
+        confirmBtn.innerHTML = '<i class="fas fa-trash"></i> Yes, remove it';
     }
 
     modal.style.display = 'block';
@@ -120,7 +120,7 @@ function markInactive(cowId) {
     showConfirmModal(
         cowId, 
         'inactive', 
-        'This cow will be moved to inactive and hidden from the active list. You can restore it later.',
+        'It stays registered, but it cannot be sold or transferred. You can make it active again later.',
         'Mark as Inactive?'
     );
 }
@@ -130,19 +130,14 @@ function restoreCow(cowId) {
     showConfirmModal(
         cowId, 
         'restore', 
-        'This cow will be restored to active status and appear in the active list.',
-        'Restore Cow?'
+        'Confirm that you still have this cow. It will be active for one year from today.',
+        'Make this cow active?'
     );
 }
 
-// Function to permanently delete cow
-function permanentDelete(cowId) {
-    showConfirmModal(
-        cowId, 
-        'permanent_delete', 
-        'WARNING: This will permanently delete the cow from the system. This action cannot be undone!',
-        'Permanently Delete Cow?'
-    );
+// The cow is already active: this starts a new year
+function keepActive(cowId) {
+    showConfirmModal(cowId, 'restore', 'Confirm that you still have this cow. It stays active for one more year from today.', 'Is this cow still active?');
 }
 
 // A registration that is not approved yet can only be taken back

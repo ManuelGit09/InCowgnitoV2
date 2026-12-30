@@ -1,5 +1,5 @@
 <?php if(!isset($section)) { http_response_code(404); exit; } // part of dashboard.php ?>
-<!-- ===== MY COWS - UPDATED WITH ACTIVE/INACTIVE TABS AND DELETE BUTTONS ===== -->
+<!-- ===== MY COWS - ACTIVE AND INACTIVE. AN APPROVED COW CANNOT BE DELETED ===== -->
 <div class="page-header" style="margin-bottom: 25px;">
     <h1 style="color: #651c32; font-size: 2rem; margin-bottom: 5px;">My Cows</h1>
     <p style="color: #666; font-size: 1rem;"><?php echo $total_cows; ?> cows, <?php echo $registered_cows; ?> registered</p>
@@ -111,6 +111,7 @@
                                 <span class="cow-status <?php echo $status_class; ?>">
                                     <?php echo $status_text; ?>
                                 </span>
+                                <?php if($connected && $status_text === 'Active'): ?><small class="why">Until <?php echo date('M j, Y', activeUntil($cow)); ?></small><?php endif; ?>
                             </td>
                             <td class="cow-actions">
                                 <button class="btn-action btn-view" onclick="viewCertificate('<?php echo $cow['id']; ?>')">
@@ -129,18 +130,15 @@
 
                                     </button>
                                 <?php elseif($cow['record_status'] == 'active'): ?>
+                                    <button class="btn-action btn-restore" onclick="keepActive('<?php echo $cow['cow_id']; ?>')">
+                                        <i class="fas fa-check"></i> Still active
+                                    </button>
                                     <button class="btn-action btn-inactive" onclick="markInactive('<?php echo $cow['cow_id']; ?>')">
                                         <i class="fas fa-pause"></i> Inactive
                                     </button>
-                                    <button class="btn-action btn-delete" onclick="permanentDelete('<?php echo $cow['cow_id']; ?>')">
-                                        <i class="fas fa-trash"></i> Delete Permanently
-                                    </button>
                                 <?php elseif($cow['record_status'] == 'inactive'): ?>
                                     <button class="btn-action btn-restore" onclick="restoreCow('<?php echo $cow['cow_id']; ?>')">
-                                        <i class="fas fa-undo"></i> Restore
-                                    </button>
-                                    <button class="btn-action btn-delete" onclick="permanentDelete('<?php echo $cow['cow_id']; ?>')">
-                                        <i class="fas fa-trash-alt"></i> Permanent
+                                        <i class="fas fa-check"></i> Make active
                                     </button>
                                 <?php endif; ?>
                             </td>
@@ -155,7 +153,7 @@
                                 <?php if($current_status == 'active'): ?>
                                     You don't have any active cows. Start by registering a new cow.
                                 <?php elseif($current_status == 'inactive'): ?>
-                                    No inactive cows. When you mark cows as inactive, they'll appear here.
+                                    No inactive cows. Cows that you mark as inactive, or do not confirm for one year, appear here.
                                 <?php else: ?>
                                     Your registry is empty. Start by registering your first cow.
                                 <?php endif; ?>

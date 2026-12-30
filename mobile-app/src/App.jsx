@@ -10,27 +10,30 @@ import Splash from './screens/Splash.jsx'
 import Login from './screens/Login.jsx'
 import Connect from './screens/Connect.jsx'
 import { phone } from './phone.js'
-import { ResetPassword, SignUp, SignUpDone } from './screens/AccountAccess.jsx'
+import { ChoosePassword, ResetPassword, SignUp, SignUpDone } from './screens/AccountAccess.jsx'
 import FarmerDashboard from './screens/FarmerDashboard.jsx'
 import OfficialDashboard from './screens/OfficialDashboard.jsx'
 import { CowCamera, Details, Document, Photos, Receipt, ReviewCapture, Submitted } from './screens/Register.jsx'
 import { Certificate, CowRecord, Form53, Health, MyCows, PrintOnce } from './screens/Cows.jsx'
 import { ReadingCertificate, ReviewCertificate, ScanCertificate } from './screens/Scanner.jsx'
 import { EnterReference, VerificationResult, VerifyOwnership } from './screens/Verify.jsx'
-import { Chats, Conversation, Listing, Marketplace, SavedListings, SellCow } from './screens/Market.jsx'
+import { Chats, Conversation } from './screens/Chats.jsx'
+import { Listing, Marketplace, SavedListings, SellCow } from './screens/Market.jsx'
 import { Account, ChangePassword, EditProfile } from './screens/Account.jsx'
 import { NewTransfer, OwnershipHistory, TransferDetail, Transfers } from './screens/Transfers.jsx'
 import { ReviewDetail, Reviews } from './screens/Reviews.jsx'
 import { CowOwner, OwnerDetail, Owners } from './screens/Owners.jsx'
 import { History, Messages, Notices } from './screens/Notices.jsx'
 import { ClaimCow, Registry, Reports, Users, WhoseCow } from './screens/Registry.jsx'
+import Trends from './screens/Trends.jsx'
+import Rejected from './screens/Rejected.jsx'
 import { CowMap } from './screens/CowMap.jsx'
 import AppUpdate from './screens/AppUpdate.jsx'
 
 const FARMER = ['farmer'], OFFICIAL = ['official'], ALL = ['farmer', 'official']
 const OFFLINE = true // the screen also works without internet
 
-const publicRoutes = { ...(phone && { '/connect': Connect }), '/': Splash, '/login': Login, '/signup': SignUp, '/signup/done': SignUpDone, '/reset-password': ResetPassword, '/print/:id': PrintOnce }
+const publicRoutes = { ...(phone && { '/connect': Connect, '/update': AppUpdate }), '/': Splash, '/login': Login, '/signup': SignUp, '/signup/done': SignUpDone, '/reset-password': ResetPassword, '/choose-password': ChoosePassword, '/print/:id': PrintOnce }
 
 /** address: [screen, who may open it, works offline] */
 const routes = {
@@ -69,8 +72,8 @@ const routes = {
   '/account/edit': [EditProfile, ALL],
   '/account/password': [ChangePassword, ALL],
   '/account/history': [OwnershipHistory, FARMER],
-  ...(phone && { '/update': [AppUpdate, ALL, OFFLINE] }),
   '/notices': [Notices, ALL, OFFLINE],
+  '/rejected': [Rejected, ALL, OFFLINE],
   '/history/:cow?': [History, ALL],
   '/messages': [Messages, OFFICIAL],
   '/claim': [ClaimCow, FARMER],
@@ -81,6 +84,7 @@ const routes = {
   '/owners/:key': [OwnerDetail, OFFICIAL],
   '/registry': [Registry, OFFICIAL],
   '/registry/map': [CowMap, OFFICIAL],
+  '/trends': [Trends, OFFICIAL, OFFLINE],
   '/users': [Users, OFFICIAL],
   '/reports': [Reports, OFFICIAL],
 }

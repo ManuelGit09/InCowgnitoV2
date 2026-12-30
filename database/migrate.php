@@ -43,6 +43,8 @@ $steps = [
         ADD COLUMN IF NOT EXISTS pin_locked_until DATETIME DEFAULT NULL,
         ADD COLUMN IF NOT EXISTS app_ref VARCHAR(40) DEFAULT NULL",
     "ALTER TABLE cow_registrations MODIFY owner_place VARCHAR(255) DEFAULT NULL",
+    // When somebody last confirmed that the cow is active, and when the owner was reminded
+    "ALTER TABLE cow_registrations ADD COLUMN IF NOT EXISTS confirmed_at DATETIME DEFAULT NULL, ADD COLUMN IF NOT EXISTS reminded_at DATETIME DEFAULT NULL",
     "ALTER TABLE cow_registrations ADD UNIQUE INDEX IF NOT EXISTS uq_app_ref (app_ref)",
     "ALTER TABLE ownership_history MODIFY user_id INT NULL",
 
@@ -87,11 +89,26 @@ $steps = [
         created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
         FOREIGN KEY (chat_id) REFERENCES chats(id) ON DELETE CASCADE,
         FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE) ENGINE=InnoDB",
+    // Two people of a transfer can also write to each other without a listing
+    "ALTER TABLE chats MODIFY listing_id INT NULL",
+    "ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS is_read TINYINT(1) NOT NULL DEFAULT 0",
     "CREATE TABLE IF NOT EXISTS reports (
         id INT AUTO_INCREMENT PRIMARY KEY, kind ENUM('Report','Message') NOT NULL, title VARCHAR(190) NOT NULL, detail TEXT NOT NULL,
         by_id INT DEFAULT NULL, about_id INT DEFAULT NULL, done TINYINT(1) NOT NULL DEFAULT 0, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
         FOREIGN KEY (by_id) REFERENCES users(id) ON DELETE CASCADE,
         FOREIGN KEY (about_id) REFERENCES users(id) ON DELETE CASCADE) ENGINE=InnoDB",
+    // Forgotten passwords. Only a fingerprint of the link is kept.
+    "CREATE TABLE IF NOT EXISTS password_resets (
+        id INT AUTO_INCREMENT PRIMARY KEY, user_id INT NOT NULL, token_hash CHAR(64) DEFAULT NULL UNIQUE,
+        status ENUM('sent','ended') NOT NULL, sent_at DATETIME DEFAULT NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE) ENGINE=InnoDB",
+    // way: official = the person logged in with a one-time password and must now choose their own
+    "ALTER TABLE password_resets ADD COLUMN IF NOT EXISTS way ENUM('email','official') NOT NULL DEFAULT 'email'",
+    // Made by a Market Official. The old password works until the person has chosen a new one.
+    "CREATE TABLE IF NOT EXISTS one_time_passwords (
+        id INT AUTO_INCREMENT PRIMARY KEY, user_id INT NOT NULL, password_hash VARCHAR(255) NOT NULL, given_by INT DEFAULT NULL,
+        status ENUM('waiting','used','cancelled') NOT NULL DEFAULT 'waiting', created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        KEY idx_user (user_id, status), FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE) ENGINE=InnoDB",
     "CREATE TABLE IF NOT EXISTS claims (
         id INT AUTO_INCREMENT PRIMARY KEY, user_id INT NOT NULL, cow_registration_id INT NOT NULL,
         status ENUM('waiting','accepted','declined') NOT NULL DEFAULT 'waiting', created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, decided_by INT DEFAULT NULL,

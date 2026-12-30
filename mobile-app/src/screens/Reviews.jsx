@@ -7,19 +7,20 @@ import Icon from '../components/Icon.jsx'
 import { Field, SearchField, SelectField } from '../components/Field.jsx'
 import { InfoCard, ListRow, Notice } from '../components/Cards.jsx'
 import { ChipPicker, Empty, Sheet, StatusChip } from '../components/Extra.jsx'
+import Double from '../components/Double.jsx'
 import { OwnerContact } from './Notices.jsx'
 import { useToast } from '../components/Toast.jsx'
 import { CowPhoto } from '../components/Photo.jsx'
 import { isChecking, resultOf, useStore, VIEWS } from '../store.jsx'
 
-const tabs = { Pending: ['Pending review'], 'Needs correction': ['Needs correction'], Decided: ['Active', 'Inactive', 'Rejected'] }
+const tabs = { Pending: ['Pending review'], 'Needs correction': ['Needs correction'], Decided: ['Active', 'Inactive', 'Rejected'], 'Registered twice?': null }
 
 /** Cows to approve. For Market Officials. */
 export function Reviews() {
   const { cows, ready } = useStore()
   const [tab, setTab] = useState('Pending')
   const [search, setSearch] = useState('')
-  const shown = cows.filter((c) => tabs[tab].includes(c.status) && `${c.id} ${c.owner}`.toLowerCase().includes(search.trim().toLowerCase()))
+  const shown = cows.filter((c) => (tabs[tab] ? tabs[tab].includes(c.status) : c.duplicates?.length) && `${c.id} ${c.owner}`.toLowerCase().includes(search.trim().toLowerCase()))
   const groups = tab !== 'Pending' ? [['', shown]] : [
     ['Ready to approve', shown.filter((c) => ready.includes(c))],
     ['The server PC is checking', shown.filter(isChecking)],
@@ -89,7 +90,7 @@ export function ReviewDetail() {
       </div>
       <InfoCard rows={rows} />
       {!cow.ownerId && <OwnerContact cow={cow} />}
-      {doubles.map((d) => <ListRow key={d.id} icon="warning" title={`Same cow as ${d.id}?`} to={`/reviews/${d.id}`}>{d.why.join('. ')}</ListRow>)}
+      {doubles.map((d) => (d.approved && ['Active', 'Inactive'].includes(cow.status) && findCow(d.id)) ? <Double key={d.id} cow={cow} other={findCow(d.id)} why={d.why} /> : <ListRow key={d.id} icon="warning" title={`Same cow as ${d.id}?`} to={`/reviews/${d.id}`}>{d.why.join('. ')}</ListRow>)}
       {cow.document
         ? <a href={cow.document} target="_blank" rel="noreferrer" className="type-strong flex h-50 shrink-0 items-center justify-center gap-8.5 rounded-14 bg-white text-maroon outline-card"><Icon name="doc" size={18} box={16} />Open the certificate</a>
         : <Notice tone="warning" icon="doc" title="No certificate photo">Ask the owner for the original paper.</Notice>}

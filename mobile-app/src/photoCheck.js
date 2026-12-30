@@ -1,5 +1,13 @@
-/** A photo is accepted only when both models see a cow. One model alone also says yes to some trucks, beds and dogs. */
-export const isCowPhoto = ({ cow, cowLike, other }) => cow >= 0.65 && cowLike >= 0.35 && cowLike >= other
+/**
+ * A photo is accepted when the animal finder clearly sees a cow, far ahead of any other animal.
+ * Only a horse may come close: from behind, a cow looks much like one. Real horses score far lower as a cow.
+ * If it is less clear, both models must agree: one model alone also says yes to some trucks, beds and dogs.
+ * The cow model (cow) is often wrong when there is grass or trees behind the cow, so it cannot refuse a clear cow.
+ */
+export function isCowPhoto({ cow, cowSeen, horse, nextAnimal, sheepOrElephant, cowLike, other }) {
+  if (cowSeen >= 0.5 && cowSeen - nextAnimal >= 0.3 && horse - cowSeen <= 0.1) return true
+  return cow >= 0.65 && cowLike >= 0.35 && cowLike >= other && sheepOrElephant - cowSeen < 0.5
+}
 
 /**
  * Checks a cow photo before it is sent. Works without internet.

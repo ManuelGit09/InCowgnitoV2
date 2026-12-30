@@ -1,20 +1,26 @@
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
 import Screen from '../components/Screen.jsx'
 import Button, { ButtonRow } from '../components/Button.jsx'
 import Icon from '../components/Icon.jsx'
-import { Eyebrow, Heading, IconButton, SectionTitle, TopBar } from '../components/Heading.jsx'
+import { Heading, IconButton, SectionTitle, TopBar } from '../components/Heading.jsx'
 import { Chip, FilterChip } from '../components/Chip.jsx'
-import { Field, SearchField, SelectField } from '../components/Field.jsx'
+import { ChooseField, Field, SearchField, SelectField } from '../components/Field.jsx'
 import { InfoCard, ListRow, Notice } from '../components/Cards.jsx'
 import { useToast } from '../components/Toast.jsx'
 import { CowPhoto } from '../components/Photo.jsx'
 import { ChipPicker, Empty, Sheet } from '../components/Extra.jsx'
 import { useWebsite } from '../components/Website.jsx'
-import { peso, today, useStore } from '../store.jsx'
+import { MessagesButton } from './Chats.jsx'
+import { townOf, usePlaceFile } from '../places.js'
+import { peso, useStore } from '../store.jsx'
 
 const VerifiedOwner = (props) => <Chip tone="white" icon="shield" {...props}>Verified owner</Chip>
 const priceRanges = { 'Below ₱60,000': (p) => p < 60000, '₱60,000 and up': (p) => p >= 60000 }
+// The server measures from the middle of my municipality to the middle of the other one, in a straight line (howFar in api/places.php).
+const within = (most) => (l) => l.km != null && l.km <= most
+const ranges = { 'My municipality': (l) => l.near === 'town', 'Within 10 km': within(10), 'Within 25 km': within(25), 'Within 50 km': within(50), 'Within 100 km': within(100), 'My province': (l) => l.near === 'town' || l.near === 'province' }
+const awayText = (l) => (l.near === 'town' ? 'In your municipality' : l.km != null ? `About ${l.km} km away` : '')
 const useSave = (id) => {
   const toast = useToast()
   const { saved, act } = useStore()
@@ -37,7 +43,8 @@ function ListingCard({ item }) {
           <span className="text-maroon">{peso(item.price)}</span>
         </h3>
         <p className="type-small mt-5 font-medium text-muted">{item.gender} · {item.age} · {item.weight}</p>
-        <p className="type-small mt-5 flex items-center text-muted"><Icon name="pin" size={15} box={14} className="mr-5 text-maroon" />{item.city}, {item.province}</p>
+        <p className="type-small mt-5 flex items-center text-muted"><Icon name="pin" size={15} box={14} className="mr-5 text-maroon" />{[item.city, item.province].filter(Boolean).join(', ')}</p>
+        {awayText(item) && <p className="type-small mt-3 pl-19 text-muted">{awayText(item)}</p>}
       </div>
       <IconButton icon="heart" label={`Save ${item.title}`} aria-pressed={isSaved} className={`absolute top-10 right-10 ${isSaved ? 'bg-maroon! text-white!' : ''}`} onClick={save} />
     </article>
@@ -53,8 +60,10 @@ export function Marketplace() {
   const [breed, setBreed] = useState('')
   const [city, setCity] = useState('')
   const [price, setPrice] = useState('')
-  const found = listings.filter((l) => (!breed || l.breed === breed) && (!city || l.city === city) && (!price || priceRanges[price](l.price))
+  const [range, setRange] = useState('')
+  const found = listings.filter((l) => (!breed || l.breed === breed) && (!city || l.city === city) && (!price || priceRanges[price](l.price)) && (!range || ranges[range](l))
     && `${l.title} ${l.city} ${l.province}`.toLowerCase().includes(search.trim().toLowerCase()))
+  if (range) found.sort((a, b) => (a.km ?? 1e9) - (b.km ?? 1e9)) // the nearest first
   return (
     <Screen nav="market" gap={11} wide>
       <TopBar action={web ? <>
@@ -62,7 +71,7 @@ export function Marketplace() {
         <Button variant="gold" icon="plus" to="/sell" className="px-18">Sell a cow</Button>
       </> : (
         <div className="flex gap-8">
-          <IconButton icon="message" label="Messages" onClick={() => navigate('/chats')} />
+          <MessagesButton />
           <IconButton icon="heart" label="Saved listings" onClick={() => navigate('/market/saved')} />
         </div>
       )} />
@@ -71,13 +80,14 @@ export function Marketplace() {
       <div className="flex flex-wrap gap-7">
         <FilterChip label="All breeds" options={['Brahman', 'Holstein', 'Native']} value={breed} onChange={setBreed} />
         <FilterChip label="Location" options={[...new Set(listings.map((l) => l.city))]} value={city} onChange={setCity} />
+        {me.placeCode && <FilterChip label="Distance" options={Object.keys(ranges)} value={range} onChange={setRange} />}
         <FilterChip label="Price range" options={Object.keys(priceRanges)} value={price} onChange={setPrice} />
       </div>
       <SectionTitle aside={<span className="type-small font-semibold text-maroon">{found.length} {found.length === 1 ? 'listing' : 'listings'}</span>}>Available cattle</SectionTitle>
       <div className="web-cards grid gap-11 md:grid-cols-2">
         {found.map((item) => <ListingCard key={item.id} item={item} />)}
       </div>
-      {!found.length && <p className="type-body text-muted">No listings match your search.</p>}
+      {!found.length && <p className="type-body text-muted">{range ? 'No listings in this distance. Try a larger one.' : 'No listings match your search.'}</p>}
       {me.role === 'farmer' && !web && <Button variant="secondary" icon="plus" to="/sell" className="w-full">Sell a cow</Button>}
       {panel && (
         <Sheet title="Filter listings" onClose={() => setPanel(false)}>
@@ -85,6 +95,10 @@ export function Marketplace() {
           <ChipPicker label="Breed" options={['All breeds', 'Brahman', 'Holstein', 'Native']} value={breed || 'All breeds'} onChange={(v) => setBreed(v === 'All breeds' ? '' : v)} />
           <p className="type-label">Location</p>
           <ChipPicker label="Location" options={['All locations', ...new Set(listings.map((l) => l.city))]} value={city || 'All locations'} onChange={(v) => setCity(v === 'All locations' ? '' : v)} />
+          <p className="type-label">Distance from your municipality</p>
+          {me.placeCode
+            ? <ChipPicker label="Distance" options={['Any distance', ...Object.keys(ranges)]} value={range || 'Any distance'} onChange={(v) => setRange(v === 'Any distance' ? '' : v)} />
+            : <ListRow icon="pin" title="Add your address first" to="/account/edit">Then you can see how far each cow is</ListRow>}
           <p className="type-label">Price range</p>
           <ChipPicker label="Price range" options={['Any price', ...Object.keys(priceRanges)]} value={price || 'Any price'} onChange={(v) => setPrice(v === 'Any price' ? '' : v)} />
           <Button className="mt-7 w-full" onClick={() => setPanel(false)}>Show {found.length} {found.length === 1 ? 'listing' : 'listings'}</Button>
@@ -141,72 +155,6 @@ function ListingPage({ item }) {
 }
 
 /** The same screen serves "Message seller" and the saved conversations. */
-export function Conversation() {
-  const { id, chatId } = useParams()
-  const { chats, listings, online, act } = useStore()
-  const end = useRef(null)
-  const [text, setText] = useState('')
-  const toast = useToast()
-  const listing = listings.find((l) => l.id === (id ?? chats.find((c) => c.id === chatId)?.listing))
-  const chat = chats.find((c) => (chatId ? c.id === chatId : c.listing === id))
-  const count = chat?.messages.length
-  useEffect(() => { end.current?.scrollIntoView({ block: 'end' }) }, [count])
-  if (!chat && !listing) return <Navigate to="/chats" replace />
-  const other = chat?.name ?? listing.seller
-  const send = async (e) => {
-    e.preventDefault()
-    if (!text.trim()) return
-    if (!online) return toast('Sending messages needs internet')
-    if (await act('chat_send', { ...(chat ? { chat: chat.id } : { listing: id }), text: text.trim() })) setText('')
-  }
-  return (
-    <Screen actions={online
-      ? (
-        <form onSubmit={send} className="flex h-50 flex-1 items-center gap-8">
-          <input aria-label="Write a message" placeholder="Write a message…" value={text} onChange={(e) => setText(e.target.value)} className="h-48 min-w-0 flex-1 rounded-14 bg-white px-13 text-[14px] text-ink outline-card outline-none placeholder:text-muted focus:outline-active" />
-          <IconButton icon="arrow" label="Send" type="submit" />
-        </form>
-      )
-      : <p className="type-small flex-1 py-10 text-center text-muted">Saved chat. You can read it, but sending needs internet.</p>
-    }>
-      <TopBar label={other} from={id ? 'Listing' : 'Messages'} to={id ? `/market/${id}` : '/chats'} />
-      {listing && (
-        <Link to={`/market/${listing.id}`} className="flex h-71 shrink-0 items-center gap-10 rounded-15 bg-white px-9 text-left outline-card">
-          <CowPhoto cow={listing} className="h-53 w-61 shrink-0 rounded-9" />
-          <span className="flex flex-col gap-4">
-            <span className="text-[15px] leading-18 font-bold">{listing.title}</span>
-            <span className="type-small whitespace-pre text-muted">{peso(listing.price)}  ·  {listing.city}</span>
-          </span>
-        </Link>
-      )}
-      {chat?.messages.map((m, i) => {
-        const { own } = m
-        return [
-          m.day !== chat.messages[i - 1]?.day && <Eyebrow key={m.day} className="text-center text-maroon-soft">{m.day === today() ? 'Today' : m.day}</Eyebrow>,
-          <div key={i} className={`w-fit max-w-[79.2%] min-w-100 rounded-16 px-12 pt-12 pb-13 ${own ? 'justify-self-end self-end bg-maroon text-white' : 'bg-blush'}`}>
-            <p className="type-body break-words">{m.text}</p>
-            <time className={`mt-4 block text-[10px] leading-12 font-medium ${own ? 'text-blush' : 'text-muted'}`}>{m.time}</time>
-          </div>,
-        ]
-      })}
-      <span ref={end} className="scroll-mb-80" />
-    </Screen>
-  )
-}
-
-export function Chats() {
-  const web = useWebsite()
-  const { chats: mine } = useStore()
-  return (
-    <Screen nav="market">
-      <TopBar label="Marketplace" to="/market" />
-      <Heading eyebrow="Buyers and sellers" title="Messages">{web ? 'Your conversations with buyers and sellers.' : 'Your chats are saved on this phone, so you can read them offline.'}</Heading>
-      {mine.map((c) => <ListRow key={c.id} icon="message" title={c.name} to={`/chats/${c.id}`}>{c.messages.at(-1)?.text ?? c.title}</ListRow>)}
-      {!mine.length && <Empty icon="message" title="No messages yet">Open a listing and choose Message seller.</Empty>}
-    </Screen>
-  )
-}
-
 export function SavedListings() {
   const { listings, saved } = useStore()
   const found = listings.filter((l) => saved.includes(l.id))
@@ -221,10 +169,18 @@ export function SavedListings() {
 }
 
 export function SellCow() {
-  const { myCows, listings, transfers, act } = useStore()
+  const { me, myCows, listings, transfers, act } = useStore()
   const navigate = useNavigate()
   const toast = useToast()
-  const [form, setForm] = useState({ price: '', age: '', weight: '', city: '', province: '' })
+  const [form, setForm] = useState({ price: '', age: '', weight: '' })
+  // The place is chosen from the list, so buyers can filter by distance. My own municipality is chosen first.
+  const index = usePlaceFile('index')
+  const [where, setWhere] = useState(null)
+  const home = index && me.placeCode ? townOf(index, me.placeCode) : null
+  const { province = '', town = '' } = where ?? home ?? {}
+  const area = index?.find((p) => p[0] === province)
+  const towns = area?.[2] ?? []
+  const city = towns.find((t) => t[0] === town)?.[1]
   const set = (key) => ({ value: form[key], onChange: (e) => setForm({ ...form, [key]: e.target.value }) })
   // Only approved, active cows that are not already listed or being transferred can be sold.
   const free = myCows.filter((c) => c.status === 'Active' && !listings.some((l) => l.cow === c.id) && !transfers.some((t) => t.cow === c.id && t.status.startsWith('Waiting')))
@@ -232,8 +188,8 @@ export function SellCow() {
   const cow = free.find((c) => c.id === pick)
   const post = async () => {
     const price = Number(form.price.replace(/[^\d.]/g, ''))
-    if (!price || !form.age || !form.weight || !form.city) return toast('Fill in the price, age, weight and city')
-    const a = await act('listing_add', { id: cow.id, ...form, price })
+    if (!price || !form.age || !form.weight || !city) return toast('Fill in the price, age, weight and municipality')
+    const a = await act('listing_add', { id: cow.id, ...form, city, province: area[1], price })
     if (a) navigate(`/market/${a.listing}`, { replace: true })
   }
   return (
@@ -245,7 +201,11 @@ export function SellCow() {
         <SelectField label="Cow" options={free.map((c) => c.id)} value={pick} onChange={(e) => setPick(e.target.value)} />
         <Field label="Price in pesos" placeholder="e.g. 58000" inputMode="numeric" {...set('price')} />
         <div className="web-cell grid grid-cols-2 gap-8"><Field label="Age" placeholder="e.g. 2 years" {...set('age')} /><Field label="Weight in kg" placeholder="e.g. 310" inputMode="numeric" {...set('weight')} /></div>
-        <div className="web-cell grid grid-cols-2 gap-8"><Field label="City" placeholder="e.g. Tarlac City" {...set('city')} /><Field label="Province" placeholder="e.g. Tarlac" {...set('province')} /></div>
+        <div className="web-cell grid grid-cols-2 gap-8">
+          <ChooseField label="Province" options={index ?? []} value={province} disabled={!index} onChange={(e) => setWhere({ province: e.target.value, town: '' })} />
+          <ChooseField label="City or municipality" options={towns} value={town} disabled={!towns.length} onChange={(e) => setWhere({ province, town: e.target.value })} />
+        </div>
+        {index === null && <Notice tone="warning" icon="warning" title="The list of places did not load">Check the connection, then open this screen again.</Notice>}
         <Notice icon="shield" title="Buyers see “Verified owner”">Your cow’s registration is approved, so the badge is added for you.</Notice>
       </>}
     </Screen>

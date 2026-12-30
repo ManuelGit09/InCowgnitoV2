@@ -63,6 +63,35 @@ function historyPage(array $me): void
     </div><?php
 }
 
+/** Every registration that was not accepted: rejected by an official, or refused because the cow is already registered */
+function rejectedPage(array $me): void
+{
+    $official = $me['user_type'] === 'admin';
+    $cows = q(COW . " WHERE c.approval = 'rejected'" . ($official ? '' : ' AND c.user_id = ?') . ' ORDER BY c.decided_at DESC, c.id DESC LIMIT 200', $official ? [] : [$me['id']]);
+    $refused = refusedFor($me); ?>
+    <div class="page-header"><h1>Rejected registrations</h1><p><?= $official ? 'Rejected by a Market Official, or refused because the cow is already registered.' : 'Your registrations that were not accepted, and why.' ?></p></div>
+    <section class="quick-actions-section">
+        <div class="section-header"><h2>Rejected by an official (<?= count($cows) ?>)</h2></div>
+        <?php foreach ($cows as $c): $photo = array_values(photosOf($c))[0] ?? null; ?>
+        <a class="review-row" href="<?= h(pageOf(($official ? '/reviews/' : '/cows/') . $c['cow_id'])) ?>">
+            <?php if ($photo): ?><img src="<?= h($photo) ?>" alt=""><?php else: ?><span class="icon-tile"><i class="fas fa-cow"></i></span><?php endif; ?>
+            <span class="review-text"><strong><?= h($c['cow_id']) ?><?= $official ? ' · ' . h(ownerOf($c)) : '' ?></strong><span>Reason: <?= h($c['decision_reason'] ?: 'Not given') ?></span>
+                <small><?= $c['decided_name'] ? 'Decided by ' . h($c['decided_name']) . ' · ' : '' ?><?= h(day($c['decided_at'] ?: $c['registered_at'])) ?></small></span>
+            <span class="chip no">Rejected</span>
+        </a>
+        <?php endforeach; if (!$cows) emptyNote('No registration was rejected.'); ?>
+    </section>
+    <section class="quick-actions-section">
+        <div class="section-header"><h2>Refused: already registered (<?= count($refused) ?>)</h2></div>
+        <?php foreach ($refused as $r): $tag = $r['link'] ? 'a' : 'div'; ?>
+        <<?= $tag ?> class="review-row"<?= $r['link'] ? ' href="' . h(pageOf($r['link'])) . '"' : '' ?>>
+            <span class="review-text"><strong><?= h($r['title']) ?></strong><span><?= h($r['text']) ?></span><small><?= $r['by'] ? 'Sent by ' . h($r['by']) . ' · ' : '' ?><?= momentOf($r['at']) ?></small></span>
+            <span class="chip no">Refused</span>
+        </<?= $tag ?>>
+        <?php endforeach; if (!$refused) emptyNote('No cow was sent a second time.'); ?>
+    </section><?php
+}
+
 /** Emails and texts to owners. Officials send the texts by hand. */
 function messagesPage(): void
 {

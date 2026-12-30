@@ -1,1 +1,1 @@
-import{n,r,t}from"./assets/coat-DVrN-e63.js";var e=n=>r(n,new URL(`./`,``+import.meta.url));export{e as check,t as otherCow,n as otherCowText};
+import{n,r,t}from"./assets/coat-DwAnO3p6.js";var e=n=>r(n,new URL(`./`,``+import.meta.url));export{e as check,t as otherCow,n as otherCowText};

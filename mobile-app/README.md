@@ -17,6 +17,8 @@ Run `npm.cmd install` once, edit `src`, then `npm.cmd run build`. The result goe
 - `src/store.jsx`: log-in, waiting registrations, automatic sync every 20 seconds, or 5 seconds while the server PC is checking a cow
 - `src/components/ReadyNotice.jsx`: tells officials that a cow is ready to approve. `android/.../ReadyCheck.java` does this while the app is closed
 - `src/screens`: the pages. `Notices.jsx` has the notifications, the action history, the messages to owners and the contact of an owner
+- `src/screens/Chats.jsx`: Messages of farmers. `src/chats.js` puts the chat and the transfers of two people in one conversation. The server part is `../api/chat.php`
+- `../api/password.php`: forgotten passwords. It sends the link at once. `../reset-password.php` is the page the link opens
 - `../api/notify.php`: tells owners and officials, and writes the action history. A new action on the server must call `logAction`
 - `../api/mail.php`: sends waiting emails through Gmail. `worker.php` calls it
 - `src/screens/CowMap.jsx` and `src/components/CattleMap.jsx`: the Cattle map. `src/components/AddressFields.jsx`: the permanent address. The website uses `../js/address.js` and `../api/places.php`

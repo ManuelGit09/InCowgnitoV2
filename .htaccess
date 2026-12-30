@@ -13,7 +13,7 @@ RewriteRule (^|/)\. - [F]
 RewriteRule ~ - [F]
 
 RewriteRule ^$ - [L]
-RewriteRule ^(about|check_session|contact|dashboard|get-app|home|index|login|logout|register|upload_cow_image|verify|view_certificate)\.php$ - [L,NC]
+RewriteRule ^(about|check_session|contact|dashboard|get-app|home|index|login|logout|register|reset-password|upload_cow_image|verify|view_certificate)\.php$ - [L,NC]
 RewriteRule ^(ajax|api)/([a-z0-9_]+\.php)?$ - [L,NC]
 RewriteRule ^(app|assets|css|download|images|js|uploads)/ - [L,NC]
 RewriteRule ^(api|app)$ - [L,NC]

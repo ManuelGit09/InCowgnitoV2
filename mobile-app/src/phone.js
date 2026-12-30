@@ -22,12 +22,13 @@ export const phone = native ? {
   print: (title) => native.print(title),
   save: (name, text) => native.save(name, text),
   open: (address) => native.open(address),
-  /** { auto, quiet: this phone can install without asking, tap: the version that still needs the person }. Changes come as the event "app-update". */
+  /** { auto, quiet: this phone can install without asking, tap: the version that still needs the person, ready: the version that is downloaded }. Changes come as the event "app-update". */
   updateState: () => JSON.parse(native.updateState()),
   setAutoUpdate: (on) => native.setAutoUpdate(on),
   update: (version) => native.update(version),
-  /** An empty token stops the notifications. lastNotice: the newest one the app already has. */
-  watch: (token, ids, checking, lastNotice) => native.watch(token, ids, checking, lastNotice),
+  prepare: (version) => native.prepare(version),
+  /** An empty token stops the notifications. lastNotice, lastChat: the newest news and chat message the app already has. */
+  watch: (token, ids, checking, lastNotice, lastChat) => native.watch(token, ids, checking, lastNotice, lastChat),
 } : null
 
 /** Prints the page, or saves it as a PDF. The title becomes the name of the file. */

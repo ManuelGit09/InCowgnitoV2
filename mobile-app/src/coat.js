@@ -54,12 +54,15 @@ export function coatOf(colours, outline, [cx, cy, w, h, sure]) {
   if (part > 0.2 && part < 0.8 && high / low >= 3 && split >= 0.78 && high >= 110 && shine / (n - dark) < 0.25 && brown < 0.15 && warm < 0.35) return 'black and white'
   if (usual >= 120 && deep < 0.08 && brown < 0.15 && high / low < 2.2) return 'white or grey'
   if (brown >= 0.6 && usual >= 60 && usual <= 155 && middle(strength) >= 0.46) return 'brown'
+  // From behind and in front, a brown cow also shows its pale thighs and chest.
+  if (brown >= 0.33 && usual >= 100 && usual <= 170 && middle(strength) >= 0.28) return 'light brown'
   if (usual < 40 && deep > 0.9 && high < 90 && warm < 0.45) return 'black'
   return null
 }
 
 /** A black and white cow can look black from the front, and a dark brown cow can look black in the shade. */
-const canBeOne = (a, b) => !a || !b || a === b || (a === 'black' && b !== 'white or grey') || (b === 'black' && a !== 'white or grey')
+const FITS = { black: ['black and white', 'brown'], brown: ['black', 'light brown'], 'light brown': ['brown'], 'black and white': ['black'] }
+const canBeOne = (a, b) => !a || !b || a === b || Boolean(FITS[a]?.includes(b))
 
 /** coats: { front: 'brown', left: null }. Gives the side whose photo cannot be of the same cow, or undefined. */
 export const otherCow = (coats, view, coat) => Object.keys(coats).find((v) => v !== view && !canBeOne(coats[v], coat))

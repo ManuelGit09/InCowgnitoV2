@@ -29,7 +29,7 @@ export default function ReadyNotice() {
   if (!official || busy || !news.length) return null
   const cow = news.length === 1 && ready.find((c) => c.id === news[0])
   return (
-    <div role="status" className="fixed inset-x-12 bottom-92 z-40 mx-auto flex max-w-456 items-center gap-10 rounded-15 bg-official-dark py-8 pr-4 pl-14 text-white">
+    <div role="status" className="fixed inset-x-12 bottom-92 z-30 mx-auto flex max-w-456 items-center gap-10 rounded-15 bg-official-dark py-8 pr-4 pl-14 text-white">
       <button type="button" onClick={() => { setNews([]); navigate(cow ? `/reviews/${cow.id}` : '/reviews') }} className="flex min-h-48 min-w-0 flex-1 items-center gap-10 text-left">
         <Icon name="check" size={21} className="shrink-0 text-official-pink" />
         <span className="flex min-w-0 flex-1 flex-col gap-2">

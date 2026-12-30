@@ -8,7 +8,7 @@ if(isset($_SESSION['user_id'])) {
 
 $error = '';
 $success = '';
-$email = $full_name = $user_type = $place_code = $street = '';
+$email = $full_name = $place_code = $street = '';
 require_once 'api/places.php';
 $email_error = $password_error = '';
 
@@ -18,8 +18,6 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
     $password = $_POST['password'];
     $confirm_password = $_POST['confirm_password'];
     $full_name = trim($_POST['full_name']);
-    // A new Market Official waits until another official approves the account.
-    $user_type = ($_POST['user_type'] ?? '') === 'admin' ? 'admin' : 'user';
     $place_code = trim((string) ($_POST['place_code'] ?? ''));
     $street = mb_substr(trim((string) ($_POST['street'] ?? '')), 0, 90);
     $place = addressText($place_code, $street);
@@ -27,6 +25,12 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
     
     // Validation flags
     $valid = true;
+    
+    // Only farmers sign up. A Market Official adds another one under Accounts.
+    if(($_POST['user_type'] ?? 'user') !== 'user') {
+        $error = 'Market Officials cannot sign up. Ask a Market Official at the municipal office to add your account.';
+        $valid = false;
+    }
     
     // Validate full name (2-100 characters, letters and spaces only)
     if(!preg_match("/^[\p{L}\s.'\-]{2,100}$/u", $full_name)) {
@@ -99,29 +103,19 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
             $profile_picture = 'default.jpg';
             
             // Insert user - match your database columns (no username field)
-            // A new Market Official waits until another Market Official approves the account.
-            $waits = $user_type === 'admin';
-            if ($waits && !connectedToApp()) {
-                $error = 'Market Official accounts cannot be made yet. Contact the municipal office.';
-            } else {
-                $extra = connectedToApp() ? [', status', $waits ? ", 'pending'" : ", 'active'"] : ['', ''];
-                $insert = mysqli_prepare($conn, "INSERT INTO users (full_name, email, password, profile_picture, user_type, created_at$extra[0]) VALUES (?, ?, ?, ?, ?, NOW()$extra[1])");
-                mysqli_stmt_bind_param($insert, 'sssss', $full_name, $email, $hashed_password, $profile_picture, $user_type);
-            }
+            $extra = connectedToApp() ? [', status', ", 'active'"] : ['', ''];
+            $insert = mysqli_prepare($conn, "INSERT INTO users (full_name, email, password, profile_picture, user_type, created_at$extra[0]) VALUES (?, ?, ?, ?, 'user', NOW()$extra[1])");
+            mysqli_stmt_bind_param($insert, 'ssss', $full_name, $email, $hashed_password, $profile_picture);
             
-            if($error) {
-                // shown above the form
-            } elseif(mysqli_stmt_execute($insert)) {
+            if(mysqli_stmt_execute($insert)) {
                 $user_id = mysqli_insert_id($conn);
                 if (connectedToApp()) { require_once 'api/lib.php'; q('UPDATE users SET place = ?, place_code = ?, street = ? WHERE id = ?', [$place, $place_code, $street ?: null, $user_id]); tellNewAccount((int) $user_id); }
                 
                 // Success message
-                $success = $waits
-                    ? 'Request sent. A Market Official must approve this account before you can log in.'
-                    : "Registration successful! You can now <a href='login.php'>log in</a> to your account.";
+                $success = "Registration successful! You can now <a href='login.php'>log in</a> to your account.";
                 
                 // Clear form data
-                $email = $full_name = $user_type = $place_code = $street = '';
+                $email = $full_name = $place_code = $street = '';
                 
             } else {
                 $error = "Registration failed: " . mysqli_error($conn);
@@ -217,7 +211,7 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
                     <div class="auth-card">
                         <div class="auth-header">
                             <h2 class="auth-title">Create Account</h2>
-                            <p class="auth-subtitle">Join InCOWgnito - Secure Livestock Management System</p>
+                            <p class="auth-subtitle">For farmers and livestock owners. Market Officials are added at the municipal office.</p>
                         </div>
                         
                         <?php if($error): ?>
@@ -251,16 +245,6 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
                             </div>
                             
                             <?php addressFields($place_code, $street); ?>
-                            
-                            <div class="form-group">
-                                <label for="user_type"><i class="fas fa-user-tie"></i> Account Type <span class="required">*</span></label>
-                                <select id="user_type" name="user_type" required>
-                                    <option value="" disabled selected>Select your role</option>
-                                    <option value="user" <?php echo ($user_type == 'user') ? 'selected' : ''; ?>>Farmer / Livestock Owner</option>
-                                    <option value="admin" <?php echo ($user_type == 'admin') ? 'selected' : ''; ?>>Market Official</option>
-                                </select>
-                                <small class="form-text">Select your primary role in the livestock industry</small>
-                            </div>
                             
                             <div class="form-group">
                                 <label for="password"><i class="fas fa-lock"></i> Password <span class="required">*</span></label>

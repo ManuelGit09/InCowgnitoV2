@@ -991,9 +991,13 @@ class CowAIEngine:
                     if top_idx == 0:
                         print(f"   ✅ DETECTED AS COW (confidence: {confidence:.2f})")
                         return True, confidence
-                    else:
-                        print(f"   ❌ DETECTED AS NOT COW (confidence: {confidence:.2f})")
-                        return False, confidence
+                    # detector.pt often says "not a cow" when there is grass or trees behind a real cow.
+                    seen = self.clear_cow(image)
+                    if seen:
+                        print(f"   ✅ The animal finder clearly sees a cow (confidence: {seen:.2f})")
+                        return True, seen
+                    print(f"   ❌ DETECTED AS NOT COW (confidence: {confidence:.2f})")
+                    return False, confidence
             
             print("   ❌ No detection results")
             return False, 0.0
@@ -1001,6 +1005,17 @@ class CowAIEngine:
             print(f"❌ Cow detection error: {e}")
             traceback.print_exc()
             return False, 0.0
+    
+    def clear_cow(self, image):
+        """How sure the animal finder is of a cow, or 0 when it is not clear. Same rule as mobile-app/src/photoCheck.js"""
+        if not self.models.get('segmentation'):
+            return 0.0
+        boxes = self.models['segmentation'](image, conf=0.05, classes=list(range(14, 24)), verbose=False)[0].boxes  # 14-23 are the animals
+        sure = {}
+        for kind, value in zip(boxes.cls.tolist(), boxes.conf.tolist()):
+            sure[int(kind)] = max(value, sure.get(int(kind), 0.0))
+        cow, horse = sure.pop(19, 0.0), sure.pop(17, 0.0)
+        return cow if cow >= 0.5 and cow - max(sure.values(), default=0.0) >= 0.3 and horse - cow <= 0.1 else 0.0
     
     def detect_view(self, image):
         """Detect which side of the cow using YOLO sides.pt"""

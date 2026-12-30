@@ -15,7 +15,7 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
     if (connectedToApp()) {
         // Same check as the app: approval, suspension and too many wrong tries.
         require_once 'api/lib.php';
-        try { $user = checkLogin((string) ($_POST['username'] ?? ''), (string) ($_POST['password'] ?? '')); }
+        try { $user = checkLogin((string) ($_POST['username'] ?? ''), (string) ($_POST['password'] ?? ''), true); }
         catch (AppError $e) { $user = null; $error = $e->getMessage(); }
     } else {
         $email = trim($_POST['username'] ?? '');
@@ -25,6 +25,8 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
         $user = mysqli_fetch_assoc(mysqli_stmt_get_result($st));
         if (!$user || !password_verify($_POST['password'] ?? '', $user['password'])) { $user = null; $error = 'Wrong email or password'; }
     }
+    // A one-time password only opens the page to choose a new one
+    if (isset($user['choose'])) { header('Location: reset-password.php?key=' . $user['choose']); exit(); }
     if ($user) {
         session_regenerate_id(true);
         $_SESSION['user_id'] = $user['id'];
@@ -87,7 +89,7 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
                             
                             <div class="auth-links">
                                 <p>Don't have an account? <a href="register.php">Register here</a></p>
-                                <p><a href="app/#/reset-password">Forgot password?</a></p>
+                                <p><a href="reset-password.php">Forgot password?</a></p>
                                 <p><a href="get-app.php">Download the app for Android</a></p>
                             </div>
                         </form>

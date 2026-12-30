@@ -32,6 +32,7 @@ export default function Login() {
     try {
       // The server knows the account type, so nobody has to choose it.
       const user = await login(email, password)
+      if (user.choose) return navigate('/choose-password', { state: { key: user.choose, email: email.trim() } })
       navigate(homeOf(user.role), { replace: true })
     } catch (error) {
       toast(error.message)

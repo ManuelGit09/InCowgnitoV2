@@ -29,6 +29,46 @@ function placeOf(string $code): ?array
     return null;
 }
 
+/** The municipality with this name. People also write "Lipa", "City of Lipa" or "Sto Tomas". Without a province the name must be the only one. */
+function townNamed(string $city, string $province): ?array
+{
+    $plain = fn (string $t) => trim(preg_replace(['/\b(city|municipality|of)\b/', '/\bsto\b/', '/\bsta\b/', '/\s+/'], ['', 'santo', 'santa', ' '], preg_replace('/[^\p{L} ]/u', ' ', mb_strtolower($t))));
+    [$city, $province, $found] = [$plain($city), $plain($province), []];
+    if ($city === '') return null;
+    foreach (placeFile('index') as [$p, $provinceName, $towns]) {
+        if ($province !== '' && $plain($provinceName) !== $province) continue;
+        foreach ($towns as [$town, $name]) if ($plain($name) === $city) $found[] = ['town' => $town, 'province' => $p];
+    }
+    return count($found) === 1 ? $found[0] : null;
+}
+
+/** The middle of a municipality: [longitude, latitude] */
+function townCenter(array $town): ?array
+{
+    static $kept = [];
+    if (array_key_exists($town['town'], $kept)) return $kept[$town['town']];
+    $all = placeFile($town['province'])[$town['town']] ?? [];
+    return $kept[$town['town']] = $all ? [array_sum(array_column($all, 2)) / count($all), array_sum(array_column($all, 3)) / count($all)] : null;
+}
+
+/**
+ * How far a listing is from a person: ['near' => 'town', 'province' or '', 'km' => 12 or null].
+ * Only the middles of the two municipalities are compared, so nobody learns where the other one lives.
+ */
+function howFar(string $code, string $city, string $province): array
+{
+    $mine = $code !== '' ? townOf($code) : null;
+    $theirs = $mine ? townNamed($city, $province) : null;
+    if (!$theirs) return ['near' => '', 'km' => null];
+    if ($mine['town'] === $theirs['town']) return ['near' => 'town', 'km' => 0];
+    $km = null;
+    if (($a = townCenter($mine)) && ($b = townCenter($theirs))) {
+        [$lon1, $lat1, $lon2, $lat2] = array_map('deg2rad', [...$a, ...$b]);
+        $km = (int) round(12742 * asin(sqrt(sin(($lat2 - $lat1) / 2) ** 2 + cos($lat1) * cos($lat2) * sin(($lon2 - $lon1) / 2) ** 2)));
+    }
+    return ['near' => $mine['province'] === $theirs['province'] ? 'province' : '', 'km' => $km];
+}
+
 /** The whole address as one text, or null when no barangay was chosen */
 function addressText(string $code, string $street): ?string
 {

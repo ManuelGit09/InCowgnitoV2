@@ -33,6 +33,11 @@ const statusTones = {
   ok: 'bg-ok-bg text-ok',
   warn: 'bg-warn-bg text-warn',
 }
+/** Small round number, such as how many messages are new */
+export const Count = ({ n, label, className = 'bg-maroon' }) => n > 0 && (
+  <span className={`flex h-18 min-w-18 shrink-0 items-center justify-center rounded-full px-5 text-[11px] leading-13 font-bold text-white tabular-nums ${className}`}>{n > 99 ? '99+' : n}<span className="sr-only"> {label}</span></span>
+)
+
 export const StatusTag = ({ tone, dot, children }) => (
   <span className={`inline-flex h-22 shrink-0 items-center gap-4 self-start rounded-11 px-8 text-[11px] leading-13 font-semibold whitespace-nowrap ${statusTones[tone]}`}>
     {dot && <span className="size-6 rounded-full bg-current" />}{children}

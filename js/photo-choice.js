@@ -3,7 +3,7 @@
 // const file = await askPhoto('Front of the cow', 'front'); // also checks, before sending, that it is a cow and the right side
 // const file = await askPhoto('Front of the cow', 'front', { left: 'photo address' }); // also that it is not another cow than in these photos
 (() => {
-    const checker = new URL('../app/photo-check.js' + new URL(document.currentScript.src).search, document.currentScript.src).href;
+    const checker = new URL(document.currentScript.dataset.checker, document.baseURI).href;
     const coats = new Map(); // photo address: coat, so each photo is looked at once
     const el = (tag, props = {}, ...children) => { const e = Object.assign(document.createElement(tag), props); e.append(...children); return e; };
     const button = (icon, text, look = 'btn-secondary') => el('button', { type: 'button', className: `btn ${look} btn-block`, innerHTML: `<i class="fas ${icon}" aria-hidden="true"></i> ${text}` });

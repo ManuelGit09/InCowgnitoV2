@@ -29,12 +29,12 @@ export function newPin() {
 }
 const newKey = () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('')
 
-const nothing = { me: null, server: false, verifyUrl: '', apk: 0, cows: [], transfers: [], listings: [], saved: [], chats: [], users: [], reports: [], owners: [], claims: [], notices: [], messages: [], mail: false, verifiedThisWeek: 0 }
+const nothing = { me: null, server: false, verifyUrl: '', apk: 0, cows: [], transfers: [], listings: [], saved: [], chats: [], users: [], reports: [], owners: [], claims: [], notices: [], refusals: [], messages: [], mail: false, verifiedThisWeek: 0 }
 const signedOut = { token: null, state: nothing, numbers: [], lastSync: null }
 
 /** A registration that is still only on this phone, shown like any other cow */
 const asCow = (r) => ({
-  id: r.id, breed: r.breed, gender: r.gender, purpose: r.purpose, status: 'Waiting to sync', sync: 'waiting', reason: r.error, photos: r.photos ?? {}, owner: r.ownerName, ownerId: r.ownerUser,
+  id: r.id, breed: r.breed, gender: r.gender, purpose: r.purpose, status: r.error ? 'Not accepted' : 'Waiting to sync', sync: 'waiting', reason: r.error, contact: { email: r.email ?? '', phone: r.phone ?? '' }, photos: r.photos ?? {}, owner: r.ownerName, ownerId: r.ownerUser,
   place: r.place ?? '', placeCode: r.placeCode ?? '', enteredBy: r.enteredBy, enteredById: r.userId, date: dateOf(r.at), at: r.at, cert: r.cert ?? '', certType: r.certType, marks: [], history: [], health: [],
 })
 
@@ -52,6 +52,7 @@ export function StoreProvider({ children }) {
   const [pins, setPins] = useState({}) // shown once, kept in memory only
   const [plugged, setPlugged] = useState(navigator.onLine)
   const [reachable, setReachable] = useState(true)
+  const [apk, setApk] = useState(0) // the newest Android app, for a phone where nobody is logged in
   const now = useRef({})
   now.current = { data, queue, draft }
   const online = plugged && reachable
@@ -103,6 +104,7 @@ export function StoreProvider({ children }) {
     busy.current ??= (async () => {
       const names = {}
       let sent = 0
+      let refused = 0
       const mine = now.current.data.state.me.id
       for (const item of now.current.queue.filter((r) => r.userId === mine && (again || !r.error))) {
         const { userId, at, error, enteredBy, ownerName, ownerUser, ...body } = item // eslint-disable-line no-unused-vars
@@ -116,11 +118,12 @@ export function StoreProvider({ children }) {
         } catch (problem) {
           if (problem instanceof NoConnection || problem.login) throw problem
           await saveQueue((q) => q.map((r) => (r.app_ref === item.app_ref ? { ...r, error: problem.message } : r)))
+          refused += 1
           toast(problem.message)
         }
       }
       if (!sent) await ask('state')
-      return { names, sent }
+      return { names, sent, refused }
     })().finally(() => { busy.current = null })
     return busy.current
   }, [ask, saveQueue, toast])
@@ -149,6 +152,14 @@ export function StoreProvider({ children }) {
     return () => { window.removeEventListener('online', update); window.removeEventListener('offline', update) }
   }, [save])
 
+  useEffect(() => {
+    if (!phone || !ready || token || !plugged) return
+    const look = () => { if (phone.server() && document.visibilityState === 'visible') call(null, 'version').then((a) => setApk(a.apk)).catch(() => {}) }
+    look()
+    document.addEventListener('visibilitychange', look)
+    return () => document.removeEventListener('visibilitychange', look)
+  }, [ready, token, plugged])
+
   // For officials: cows with a finished check that they may decide, and the cows still being checked.
   const official = me?.role === 'official'
   const finished = useMemo(() => (official ? state.cows.filter((c) => c.status === 'Pending review' && c.check && !isChecking(c) && c.ownerId !== me.id) : []), [official, me, state.cows])
@@ -156,7 +167,8 @@ export function StoreProvider({ children }) {
   // The Android program keeps looking while the app is closed, so it can notify the person.
   const readyIds = finished.map((c) => c.id).join()
   const lastNotice = state.notices[0]?.id ?? 0
-  useEffect(() => { if (ready) phone?.watch(token ?? '', readyIds, Boolean(checking), lastNotice) }, [ready, token, readyIds, checking, lastNotice])
+  const lastChat = Math.max(0, ...state.chats.flatMap((c) => c.messages.map((m) => (m.own ? 0 : m.id ?? 0))))
+  useEffect(() => { if (ready) phone?.watch(token ?? '', readyIds, Boolean(checking), lastNotice, lastChat) }, [ready, token, readyIds, checking, lastNotice, lastChat])
   // While the server PC is working, ask more often. This stops after 3 minutes without progress.
   useEffect(() => {
     if (!checking || !online) return
@@ -200,20 +212,24 @@ export function StoreProvider({ children }) {
     const isMine = (cow) => Boolean(me) && cow.ownerId === me.id
     const enter = async (action, body) => {
       const a = await call(null, action, body)
+      if (a.choose) return { choose: a.choose } // a one-time password: nobody is logged in yet
       await save({ token: a.token, state: a.state, numbers: a.numbers, lastSync: Date.now() })
       setReachable(true)
       return a.state.me
     }
     return {
-      ...state, unread: state.notices.filter((n) => !n.read).length, cows, me, online, ready: finished, pins, draft, setDraft, act, isMine,
+      ...state, apk: state.apk || apk, unread: state.notices.filter((n) => !n.read).length, unreadChats: state.chats.reduce((n, c) => n + (c.unread ?? 0), 0), cows, me, online, ready: finished, pins, draft, setDraft, act, isMine,
       waiting: waitingItems.length,
+      refused: cows.filter((c) => c.sync && c.reason),
       lastSync: data.lastSync ? `${dateOf(data.lastSync) === today() ? 'Today' : dateOf(data.lastSync)}, ${new Date(data.lastSync).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}` : 'Not yet',
       myCows: cows.filter(isMine),
       findCow: (id) => cows.find((c) => c.id === id),
       src: (url) => (!online && cache[url]) || url,
       fromWebsite: sessionStorage.getItem('web') === '1',
       website: SITE,
-      login: (email, password) => enter('login', { email, password }),
+      login: (email, password) => enter('login', { email, password, can_choose: true }),
+      /** After a one-time password. Logs in with the new password. */
+      choosePassword: (key, password, again) => enter('password_choose', { key, new: password, again }),
       logout: async () => {
         const [old, mine] = [now.current.data.token, me?.id]
         await saveQueue((q) => q.filter((r) => r.userId !== mine))
@@ -224,10 +240,13 @@ export function StoreProvider({ children }) {
         await save(signedOut)
         call(old, 'logout').catch(() => {})
       },
+      /** Gets the newest records without a message on the screen */
+      refresh: () => sync().catch(() => {}),
       syncNow: async () => {
         try {
-          const { sent } = await sync(true)
-          toast(sent ? `${sent} ${sent === 1 ? 'registration' : 'registrations'} synced` : 'Everything is up to date')
+          const { sent, refused } = await sync(true)
+          if (refused) toast(`${refused} ${refused === 1 ? 'registration was' : 'registrations were'} not accepted. The reason is on the home page`)
+          else toast(sent ? `${sent} ${sent === 1 ? 'registration' : 'registrations'} synced` : 'Everything is up to date')
         } catch (error) { toast(error.message) }
       },
       /** Saves the registration on the phone first, then sends it at once if the server can be reached. */
@@ -250,6 +269,15 @@ export function StoreProvider({ children }) {
           return (await sync()).names?.[id] ?? id
         } catch { return id }
       },
+      /** Sends one registration again that the server did not accept. change: for example the corrected email */
+      sendAgain: async (id, change) => {
+        try {
+          await busy.current?.catch(() => {})
+          await saveQueue((q) => q.map((r) => (r.id === id && r.userId === me.id ? { ...r, ...change, error: undefined } : r)))
+          const { sent } = await sync()
+          if (sent) toast('The registration is sent')
+        } catch (error) { toast(error.message) }
+      },
       removeWaiting: (id) => saveQueue((q) => q.filter((r) => r.id !== id)),
       resetPin: async (id) => {
         const a = await act('pin_new', { id })
@@ -257,7 +285,7 @@ export function StoreProvider({ children }) {
         return Boolean(a)
       },
     }
-  }, [data, state, me, finished, queue, online, pins, draft, cache, act, save, saveQueue, setDraft, sync, toast])
+  }, [data, state, apk, me, finished, queue, online, pins, draft, cache, act, save, saveQueue, setDraft, sync, toast])
 
   return <Store.Provider value={value}>{ready && children}</Store.Provider>
 }

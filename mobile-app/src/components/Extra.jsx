@@ -11,7 +11,7 @@ import { homeOf, useStore } from '../store.jsx'
 
 const statusLook = {
   Active: ['check', 'blush'], Registered: ['check', 'blush'], Completed: ['check', 'blush'], Rejected: ['close', 'blush'], Cancelled: ['close', 'blush'], Suspended: ['close', 'blush'],
-  'Waiting to sync': ['sync', 'cream'], 'Needs correction': ['pencil', 'cream'],
+  'Waiting to sync': ['sync', 'cream'], 'Not accepted': ['close', 'cream'], 'Needs correction': ['pencil', 'cream'],
 }
 /** One look for every status in the app. Anything not listed is still waiting. */
 export function StatusChip({ status, onPhoto, ...props }) {

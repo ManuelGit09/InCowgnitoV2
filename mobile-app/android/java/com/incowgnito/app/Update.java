@@ -22,7 +22,8 @@ import org.json.JSONObject;
 
 /**
  * Gets a newer version of this app from the office server and installs it.
- * Automatic: ReadyCheck does it while the app is closed. Android 12 and newer can install without asking; other phones get a notification to tap.
+ * Automatic: the open app downloads it (prepare), and ReadyCheck installs it a minute after the app is closed. Android 12 and newer can install without asking.
+ * Many phones stop closed apps to save battery. Then the next time the app is open, it shows that the new version is ready to install.
  * Not automatic: the person is reminded once a day, and presses Update in the app.
  * Android itself refuses a file that is not signed with the key of this app.
  */
@@ -46,8 +47,15 @@ public class Update extends BroadcastReceiver {
     /** For the screens. tap: the automatic update of this version still needs the person. */
     static String state(Context c) {
         try {
-            return new JSONObject().put("auto", automatic(c)).put("quiet", Build.VERSION.SDK_INT >= 31).put("tap", kept(c).getInt("update_tap", 0)).toString();
+            return new JSONObject().put("auto", automatic(c)).put("quiet", Build.VERSION.SDK_INT >= 31).put("tap", kept(c).getInt("update_tap", 0)).put("ready", ready(c)).toString();
         } catch (JSONException e) { return "{}"; }
+    }
+
+    private static File file(Context c, int newest) { return new File(new File(c.getCacheDir(), "update"), newest + ".apk"); }
+    /** The version that is downloaded and waits to be installed, or 0 */
+    static int ready(Context c) {
+        int version = kept(c).getInt("update_ready", 0);
+        return version > version(c) && file(c, version).exists() ? version : 0;
     }
 
     /** From ReadyCheck, while the app is closed. newest: the version on the office server. */
@@ -55,11 +63,10 @@ public class Update extends BroadcastReceiver {
         if (newest <= version(c)) return;
         SharedPreferences kept = kept(c);
         if (automatic(c) && kept.getInt("update_tap", 0) != newest) {
-            // Not right after closing: the person may only be taking a photo with the camera app.
-            if (!ReadyCheck.closedForMinutes(5)) return;
+            if (!ReadyCheck.reallyClosed()) return;
             try {
                 File file = download(c, newest, null);
-                if (!ReadyCheck.closedForMinutes(5)) return; // opened during the download; the file is kept for next time
+                if (!ReadyCheck.reallyClosed()) return; // opened during the download; the file is kept for next time
                 install(c, file, true, newest);
             } catch (IOException e) { /* no connection, tried again next time */ }
             return;
@@ -73,22 +80,49 @@ public class Update extends BroadcastReceiver {
         ReadyCheck.notice(c, "New version of InCOWgnito", "Tap here, then press Update now.", "update", ReadyCheck.UPDATE);
     }
 
-    /** The checked file of this version. It is downloaded only once. */
+    /** The checked file of this version. It is downloaded only once. A broken connection continues where it stopped. */
     static synchronized File download(Context c, int newest, Progress progress) throws IOException {
-        File folder = new File(c.getCacheDir(), "update"), file = new File(folder, newest + ".apk"), part = new File(folder, "part");
-        if (isNewer(c, file)) return file;
-        File[] old = folder.listFiles();
-        if (old != null) for (File f : old) f.delete();
-        folder.mkdirs();
+        File file = file(c, newest), folder = file.getParentFile(), part = new File(folder, newest + ".part");
+        if (!isNewer(c, file)) {
+            File[] old = folder.listFiles();
+            if (old != null) for (File f : old) if (!f.equals(part)) f.delete();
+            folder.mkdirs();
+            for (int left = 4; ; ) {
+                try { fetch(c, part, progress); break; }
+                catch (IOException e) {
+                    if (--left == 0) throw e;
+                    try { Thread.sleep(2000); } catch (InterruptedException closed) { throw e; }
+                }
+            }
+            if (!isNewer(c, part) || !part.renameTo(file)) { part.delete(); throw new IOException("Not a newer InCOWgnito"); }
+        }
+        kept(c).edit().putInt("update_ready", newest).commit();
+        return file;
+    }
+
+    /** Gets the file, or the rest of it. The mark of the server (ETag) shows that it is still the same file. */
+    private static void fetch(Context c, File part, Progress progress) throws IOException {
+        String mark = kept(c).getString("update_mark", "");
+        long have = mark.isEmpty() ? 0 : part.length();
         HttpURLConnection connection = (HttpURLConnection) new URL(kept(c).getString("server", "") + "download/InCOWgnito.apk").openConnection();
         try {
             connection.setConnectTimeout(8000);
             connection.setReadTimeout(30000);
             connection.setUseCaches(false);
-            if (connection.getResponseCode() != 200) throw new IOException("No file");
-            long size = connection.getContentLength(), done = 0;
+            connection.setRequestProperty("Accept-Encoding", "identity");
+            if (have > 0) {
+                connection.setRequestProperty("Range", "bytes=" + have + "-");
+                connection.setRequestProperty("If-Range", mark);
+            }
+            int code = connection.getResponseCode();
+            if (code == 416) { part.delete(); throw new IOException("Start again"); }
+            if (code != 200 && code != 206) throw new IOException("No file");
+            if (code == 200) have = 0;
+            String now = connection.getHeaderField("ETag");
+            kept(c).edit().putString("update_mark", now == null ? "" : now).commit();
+            long rest = connection.getContentLength(), size = rest > 0 ? have + rest : 0, done = have;
             int shown = -1;
-            try (InputStream in = connection.getInputStream(); OutputStream out = new FileOutputStream(part)) {
+            try (InputStream in = connection.getInputStream(); OutputStream out = new FileOutputStream(part, have > 0)) {
                 byte[] bytes = new byte[65536];
                 for (int n; (n = in.read(bytes)) > 0; ) {
                     out.write(bytes, 0, n);
@@ -99,8 +133,6 @@ public class Update extends BroadcastReceiver {
             }
             if (size > 0 && done != size) throw new IOException("Not complete");
         } finally { connection.disconnect(); }
-        if (!isNewer(c, part) || !part.renameTo(file)) { part.delete(); throw new IOException("Not a newer InCOWgnito"); }
-        return file;
     }
 
     private static boolean isNewer(Context c, File file) {
@@ -137,7 +169,8 @@ public class Update extends BroadcastReceiver {
         if (Intent.ACTION_MY_PACKAGE_REPLACED.equals(message.getAction())) {
             File[] old = new File(c.getCacheDir(), "update").listFiles();
             if (old != null) for (File f : old) f.delete();
-            kept(c).edit().remove("update_tap").remove("update_told").remove("update_told_at").apply();
+            kept(c).edit().remove("update_tap").remove("update_told").remove("update_told_at").remove("update_ready").remove("update_mark").apply();
+            ReadyCheck.always(c);
             ReadyCheck.notice(c, "InCOWgnito was updated", "Tap to open the new version.", "open", ReadyCheck.UPDATE);
             return;
         }

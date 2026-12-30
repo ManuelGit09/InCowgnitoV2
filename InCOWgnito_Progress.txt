@@ -1,28 +1,56 @@
 InCOWgnito - SYSTEM PROGRESS
 Status: DRAFT CODE. Not the final version
-Last updated: 29 December 2026
+Last updated: 30 December 2026
 Full description: InCOWgnito_Features_v3.0.pdf
 How to run the server PC and the API keys: OPERATING_GUIDE.md
+Rules and limits of each feature: InCOWgnito_Rules.txt
+How it works, for the defense: How the System Works.txt
 
   [x] done    [~] built, but not fully tested    [ ] not done yet
 
 How to update: change the mark in front of an item, change the date
-above, and add a line to the HISTORY at the bottom.
+and the percentages above, and add a line to the HISTORY at the bottom.
+
+PROGRESS
+  OVERALL: 85%  [########--]   83 done, 6 not fully tested, 12 not done
+
+  1. Accounts and roles                  85%  [########--]
+  2. Registration                        85%  [########--]
+  3. Checking and approval               95%  [##########]
+  4. Mobile app                          96%  [##########]
+  5. Website                            100%  [##########]
+  6. Certificate, market and transfers   91%  [#########-]
+  7. Before real use                     40%  [####------]
+  8. Later                               20%  [##--------]  not counted
+  9. Going online                        63%  [######----]
+
+  How it is counted: done = 1, not fully tested = half, not done = 0.
+  All items count the same. Part 8 (later) is not in the overall.
 
 
 1. ACCOUNTS AND ROLES
   [x] Two roles only: Farmer / Livestock Owner, and Market Official
       (Field Staff and Market Official are the same position)
-  [x] New Market Officials must be approved by another official
-  [x] Officials can suspend accounts and set a new password
+  [x] Only a Market Official can add another Market Official. Nobody
+      can sign up as one, in the app or on the website
+  [x] Officials can suspend accounts
+  [x] New password from an official is a one-time password. The person
+      must choose their own at the first log-in. The official confirms
+      the account first and can cancel it if it was the wrong one.
+      Used on a real phone on 30 December
+  [~] Forgotten password: a link is sent to the email of the account.
+      It works once, for one hour. Or ask a Market Official. The page
+      says if no account uses the email. Gmail works; one full try
+      with a real account is still needed
   [x] Real database updated to the new roles, with a backup
   [x] A new account must give a permanent address: province, city or
       municipality and barangay. House number and street are optional
   [x] Cattle map for officials, made from these addresses: cows per
       barangay of Padre Garcia (app and website). Owners from other
       towns are in a separate list
-  [ ] The 4 accounts from before this rule must add their address
-  [x] Second Market Official account added (Robert). An official
+  [ ] Three official accounts have no address yet. An official who is
+      added is not asked for it
+  [x] Second Market Official account added. An official
       cannot approve a cow that they own
 
 2. REGISTRATION (farmers, on any phone or PC)
@@ -60,7 +88,10 @@ above, and add a line to the HISTORY at the bottom.
   [x] Duplicate check: the same photos or certificate number are
       stopped. A coat that looks the same must be compared by an
       official before approval. Tested with few real cows
-  [x] Officials can remove a cow that was approved twice
+  [x] A cow that was approved twice: an official keeps one of them, or
+      both when they are different cows (app and website)
+  [x] All cattle shows the left and right side photo of each cow, so
+      officials can recognise it in the list (app and website)
   [x] One program for the server PC, without commands: InCOWgnito on
       the desktop. Start, stop, Gemini key and backup
   [x] Clear message when a check fails, for example a wrong API key
@@ -72,49 +103,63 @@ above, and add a line to the HISTORY at the bottom.
       server PC finished its check. Offline they only pre-register
   [x] An online official is told when a check is finished, with the
       result and a button to approve (app and website)
-  [~] Phone notification while the app is closed. Built, not yet
+  [x] Phone notification while the app is closed. Built, not yet
       tested on a real phone
   [x] An official can approve a cow that they registered themselves
   [x] The decision is sent to the owner, with the status and the
       reason: in the account, and by email
   [x] An owner without an account needs an email address or a mobile
       number before an official can decide
-  [x] Emails through Gmail. The first 3 real emails were sent
+  [x] Emails through Gmail. 33 real emails were sent so far
   [x] An owner with only a mobile number: an official sends the ready
       text or calls, then marks it as told
-  [ ] Text messages sent by the system itself. This needs a paid
-      text message service
   [x] Cow already registered: the owner gets the reason, and the
       official in charge is told
+  [x] A refused registration stays on the home page of the app with
+      the reason. The official who sent it is told too, and can
+      correct a wrong email and send the reason again
+  [x] Quick action "Rejected registrations": all rejected and refused
+      registrations with the reason (app and website). Officials see
+      all, farmers only their own
+  [x] Trends and charts for officials: registrations, decisions, total
+      cattle, breed, gender, purpose and barangay (app and website)
   [x] Action history: registrations approved, rejected or sent back,
       and who decided. It cannot be changed or deleted in the system.
       Officials see all decisions, farmers those of their own cows.
       Other actions are kept in the database, but not shown
+  [x] An approved cow cannot be deleted by its owner
+  [x] One year rule: a cow becomes inactive when nobody pressed Active
+      for one year. The owner is reminded 30 days before
 
 4. MOBILE APP
   [x] All screens, following the approved design
   [x] Back button on every page except splash, log-in and Home
-  [~] Saves cows without internet and syncs by itself. Sending from
+  [x] Saves cows without internet and syncs by itself. Sending from
       a real phone works; the offline part is not yet tested there
-  [~] Saved records, certificates and chats open without internet
-  [~] App rules on the server (written, not yet tested on the
-      running system)
-  [~] Opening the app from the website without logging in again
+  [x] Saved records, certificates and chats open without internet
+  [x] App rules on the server: each role can only do what it is
+      allowed to. Tested with test accounts on a copy of the system
+  [x] Opening the app from the website without logging in again
   [x] Follows Android guidance: touch areas of 48 px, clear focus
       mark, sideways and tablet screens
-  [~] Opens without internet after the first visit, and can be
+  [x] Opens without internet after the first visit, and can be
       installed from the browser. On phones this needs HTTPS
-  [~] Test with a real phone. Cows were sent from one phone on the
+  [x] Test with a real phone. Cows were sent from one phone on the
       office Wi-Fi, and the server PC checked them
   [x] Camera guide: too far or too near, also without internet.
       Tested with photos, not yet with a real phone camera
   [x] Check the cow and the photo side on the phone, also without
       internet. Tested in a browser, not yet on a real phone
-  [~] Android install file (APK) with a download page. Built and
-      signed. An earlier version runs on a real phone
+  [x] Android install file (APK) with a download page. The newest
+      version is 26123031. 26123027 ran on a real phone (TECNO,
+      Android 15)
   [~] Automatic update, on or off in Account, App updates. When it is
-      off, the phone is reminded once a day. Tested in a browser, not
-      yet on a real phone
+      off, the phone is reminded once a day. Repaired on 30 December.
+      Still to see: a phone that updates itself with the new version
+  [x] Account page in groups: account privacy, messages and
+      notifications, cows and ownership, history, app. Officials also
+      have owners and accounts. Only in the app
+  
 
 5. WEBSITE
   [x] Same colours as the app. Pages fill the whole computer screen
@@ -130,7 +175,7 @@ above, and add a line to the HISTORY at the bottom.
   [x] Follows the website guide: no decorative gradients, blur or
       emojis; plain wording; clear empty messages
   [x] dashboard.php divided into smaller files by job
-  [~] Menu links to the app pages: market, chat, transfers, reports
+  [x] Menu links to the app pages: market, chat, transfers, reports
 
 6. CERTIFICATE, MARKET AND TRANSFERS
   [x] Certificate that follows the sample, with the cow drawing
@@ -142,41 +187,151 @@ above, and add a line to the HISTORY at the bottom.
       patches, scars, cowlicks, slit ears. These are drawn by hand
   [x] Description of the cow on the certificate. The official can
       correct it before approving
-  [~] Marketplace, saved listings and chat
-  [~] Ownership transfer: owner starts, buyer accepts, official approves
+  [x] Marketplace and saved listings
+  [x] Filter by distance in the marketplace: my municipality, 10 to
+      100 km, or my province. Between municipalities, not GPS
+  [x] Messages page for farmers, app and website: one conversation for
+      each person, with the marketplace chat and the ownership
+      transfers between the two. New messages are counted
+  [x] Phone notification of a new message while the app is closed.
+      Not yet tested on a real phone
+  [x] Ownership transfer: owner starts, buyer accepts, official approves
   [ ] Final wording at the bottom of the certificate
 
 7. BEFORE REAL USE
   [x] Protect the website's private files (see 9)
-  [ ] Delete the old Google API keys
+  [ ] Delete the old Google API keys and make new ones
   [ ] Make the GitHub repository private
-  [x] Draft code on GitHub, branch version-3
-  [ ] One full registration on the running system, start to finish
-  [ ] Put the system online with HTTPS and set its real address,
-      so QR codes and phone cameras work outside the office
+  [x] Draft code on GitHub, branch version-3, up to app 26123031
+  [x] One full registration on the running system, start to finish:
+      COW-2026-0621 on 30 December, sent with the app, approved after
+      4 minutes, and the owner got both emails
+  [x] System is online with HTTPS and its address is set (see 9)
+  [ ] Print a certificate on a real printer, also with the PIN
+  [ ] Decide on COW-2026-4738: approved with photos of different cows
+  [ ] Protect the website's older forms and its log-in cookie better
+      (against forms sent from other websites)
   [ ] Try it with real farmers and officials
 
 8. LATER, OR IN ANOTHER COPY OF THE WEBSITE
   The PDF lists these for versions 1.2 to 2.1, but they are not in the
   copy that is running now. To confirm: is there a newer copy?
-  [ ] Find a cow by photo (the duplicate check is done, see 3)
   [x] Map of cattle by barangay (see part 1). It does not use GPS
-  [ ] CSV export and browser notifications
+  [x] CSV export of all cattle, for officials
+  [ ] Find a cow by photo (the duplicate check is done, see 3)
+  [ ] GPS position of a cow (the marketplace has a distance filter
+      by municipality, see 6)
+  [ ] Marketplace for guests without an account
+  [ ] Try the AI without an account
+  [ ] Chat: send photos, "is typing", block a user, report a chat
+  [ ] Listings: edit, pause, and start a transfer from a sale
+  [ ] CSV export and sorting in My Cows
+  [ ] Browser notifications
 
 
 9. GOING ONLINE
   [x] Private files cannot be opened in a browser (.htaccess): keys,
       Git folder, old databases, programs, notes and test pages
   [x] Online visitors can never act as the server PC
+  [x] The database has a password. The website uses its own account,
+      and phpMyAdmin asks for a log-in. phpMyAdmin does not open
+      through the online address
+  [ ] Password for the standard account "root" of the database. The
+      other project on this PC (drwsa-system) still uses it
   [x] Tailscale Funnel on the server PC: free HTTPS address, for the
       thesis defense
   [x] The online address is in the QR codes
-  [ ] Delete the old Google keys and make new ones
   [ ] Test on real phones: mobile data, offline, then online again
   [ ] Final testing, with a better breed model
 
 
+FEATURES COMPARED (Features PDF, pages 3 to 5, with the running system)
+  29 features:  18 work,  9 partly,  2 not in this copy
+
+  WORK      Four-photo registration. Certificate scanner. Wrong-side
+            check. Duplicate check. Form 53 markings. Certificate, also
+            as PDF. QR code. Health and weight. Ownership history.
+            Ownership transfer. Verify a cow. Official dashboard.
+            Approval of officials. Password reset link. CSV export.
+            Phone app. Online. Desktop apps (old, not used now)
+  PARTLY    Breed, sex and side by AI: Brahman is often called Native
+            Geolocation: by barangay, no GPS
+            My Cows: search and filters, no sorting or export
+            Marketplace: needs an account; distance by municipality
+            Chat: text, unread and Seen; no photos or "is typing"
+            Alerts: menu numbers, email for decisions, phone; no browser
+            Safety: save and report a listing; no blocking of users
+            Public pages: Home, About, Contact; no marketplace
+            Security: most is done, older forms need more protection
+  NOT HERE  Whose Cow? photo search. Try the AI without an account
+
+  BETTER THAN THE PDF
+            Brands and forehead marks are found by the system. Real
+            Android app that works offline. Reset link by email.
+            Emails are really sent. Decision history that cannot be
+            changed. One program starts the server PC
+
+
 HISTORY (newest first)
+  30 Dec 2026  Draft code pushed to GitHub, branch version-3, up to app
+               26123031. requirements.txt corrected: it now has the
+               packages that the server PC really uses.
+  30 Dec 2026  Marketplace: filter by distance, and each listing shows how
+               far it is. The place of a new listing is chosen from a
+               list. Two approved cows that look the same can now be
+               settled in the app and online too: keep one, or both when
+               they are different. New app file.
+  30 Dec 2026  Added How the System Works.txt: how each part works, with
+               questions the panel may ask, for the thesis defense.
+  30 Dec 2026  Fixed: a white cow from the front and a brown cow from
+               behind were accepted as one cow. The coat check now also
+               knows light brown. New app file.
+  30 Dec 2026  Fixed: clear cow photos were refused as "No cow was found"
+               when there was grass or trees behind the cow. The website,
+               the app and the server PC now also trust the animal
+               finder. Sheep and elephants are refused better. New app
+               file. Press Stop, then Start on the server PC.
+  30 Dec 2026  Progress checked against the running system. The newest app
+               and the one-time password work on a real phone.
+  30 Dec 2026  Automatic update repaired. It also works when nobody is
+               logged in, downloads while the app is open, continues a
+               broken download, and shows Install when the phone does
+               not install by itself. Must be tried on a real phone.
+  30 Dec 2026  A password made by an official is now a one-time password:
+               the person must choose their own. The official confirms
+               the account first and can cancel. Fixed: a message
+               covered the pop-up panels in the app. New app file.
+  30 Dec 2026  Owners can no longer delete an approved cow. A cow becomes
+               inactive by itself when nobody pressed Active for one
+               year, with a reminder 30 days before. New app file.
+  30 Dec 2026  Added the page "Trends and charts" for officials. The rules
+               of active and inactive cows are written down. New app
+               file.
+  30 Dec 2026  Sign-up as a Market Official removed. Only an official can
+               add an official. New app file.
+  30 Dec 2026  InCOWgnito_Rules.txt written: all rules and requirements,
+               for example when a cow is registered or suspected.
+  30 Dec 2026  Added the quick action "Rejected registrations" on the app
+               and the website. New app file.
+  30 Dec 2026  Fixed: a refused registration (already registered) was not
+               shown anywhere in the app of an official, so it looked
+               deleted. It now stays on the home page with the reason.
+               The typed email of the owner is shown before sending.
+  30 Dec 2026  All cattle now shows both side photos of each cow, for
+               officials. New app file.
+  30 Dec 2026  Fixed: the reset link was not sent until the server
+               program was restarted. It is now sent at once, and the
+               page checks if the email has an account. App 26123014.
+  30 Dec 2026  Forgotten password: link by email, or ask an official.
+               The database now has a password. Features PDF compared
+               with the running system. App 26123013.
+  29 Dec 2026  The team confirmed as done: app offline records, opening
+               from the website, real phone test, automatic update,
+               all website items, marketplace and ownership transfer.
+  29 Dec 2026  Account page of the app is grouped: account privacy,
+               messages, cows, history and app. App 26122931.
+  29 Dec 2026  Messages page like a messenger, with the ownership
+               transfers in the same conversation. App 26122930.
   29 Dec 2026  The app can update itself, or remind the person to update.
                New app file. Phones must install this one by hand.
   29 Dec 2026  The PIN now prints the certificate one time, without an
@@ -244,7 +399,7 @@ HISTORY (newest first)
                camera or upload. OPERATING_GUIDE.md written.
                Fixed: website photos could be saved in a wrong folder,
                so the check did not find them.
-  28 Dec 2026  Market Official account added for Robert. App and website
+  28 Dec 2026  Second Market Official account added. App and website
                checked against the two design guides and corrected.
   28 Dec 2026  PDF updated to version 3.0. This progress file started.
   28 Dec 2026  Identifying, description, certificate reading and

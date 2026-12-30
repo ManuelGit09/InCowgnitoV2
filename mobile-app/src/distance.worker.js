@@ -40,6 +40,7 @@ async function findAnimal(picture, coat) {
     sure, left: ((cx - bw / 2) * SIZE - x) / w, right: ((cx + bw / 2) * SIZE - x) / w, top: ((cy - bh / 2) * SIZE - y) / h, bottom: ((cy + bh / 2) * SIZE - y) / h,
     // From behind, a cow often looks like a horse or another large animal. The cow model below decides between them.
     cowLike: Math.max(horse, sheep, cow, elephant), other: Math.max(bird, cat, dog, bear, zebra, giraffe),
+    cowSeen: cow, horse, nextAnimal: Math.max(bird, cat, dog, sheep, elephant, bear, zebra, giraffe), sheepOrElephant: Math.max(sheep, elephant),
     ...(coat && { coat: coatOf(colours, mask.data, box.data) }),
   }
 }

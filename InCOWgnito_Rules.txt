@@ -1,0 +1,425 @@
+InCOWgnito - RULES AND REQUIREMENTS
+How the system decides, for each feature
+Last updated: 30 December 2026
+Progress: InCOWgnito_Progress.txt     How to use it: OPERATING_GUIDE.md
+
+The rules and numbers here were taken from the program code. "Code"
+at the end of a part tells where the rule is. If a rule changes in
+the code, change it here too.
+
+CONTENTS
+   1. Status of a cow: what each word means
+   2. Already registered or suspected double
+   3. Photo rules (is it a cow, right side, same cow)
+   4. Breed, gender, description and marks
+   5. Certificate reading (OCR)
+   6. Automatic check on the server PC
+   7. Approval by a Market Official
+   8. Messages to the owner
+   9. Certificate, PIN and QR code
+  10. Accounts and passwords
+  11. Marketplace, transfer and linking a cow
+  12. Offline use and syncing
+  13. Known limits
+
+
+1. STATUS OF A COW
+
+  Waiting to sync      Saved on the phone only. The server does not
+                       have it yet.
+  Not accepted         The server refused it. It was never saved in the
+                       registry. It stays on the phone with the reason.
+  Pending review       Saved on the server. Waiting for the check or
+                       for the decision of an official.
+  Registered twice?    SUSPECTED. It is saved, but it looks like
+                       another cow. An official must compare both.
+  Needs correction     An official sent it back with a reason.
+  Rejected             An official did not accept it, with a reason.
+  Active (approved)    REGISTERED. Only an approved cow is a registered
+                       cow, and only it has a valid certificate.
+  Inactive             Approved, but the owner marked it as inactive, or
+                       nobody confirmed it for one year.
+
+  Active and inactive
+
+     To be ACTIVE    1. An official approved the cow.
+                     2. Somebody pressed Active in the last year. The
+                        first year starts on the day of approval.
+     One year rule   Pressing "Still active" starts a new year from
+                     that day. It can be pressed at any time.
+                     If nobody presses it for one year, the system
+                     makes the cow INACTIVE by itself.
+                     A new owner after a transfer also gets a new year.
+     Reminder        30 days before, the owner is told in the account
+                     and by email. The owner is told again when the cow
+                     becomes inactive.
+     Who presses it  Only the owner, in the app or on the website. When
+                     the owner has no account: a Market Official.
+     Active again    Press Active. No new approval is needed.
+     By hand         The owner can mark a cow as inactive at any time,
+                     but not during a transfer. The one year rule also
+                     waits until an open transfer is finished.
+     DELETING        An approved cow can NEVER be deleted by its owner.
+                     Only a registration that is not approved can be
+                     withdrawn.
+     An INACTIVE cow
+        - is still registered and counted in "Registered cattle"
+        - keeps its number, owner and certificate, and the
+          certificate and the QR code say Inactive
+        - still counts in the check for doubles
+        - cannot be sold or transferred. Its listing is closed.
+        - is not counted in "Registered cows" on the website page of
+          the farmer. That number shows active cows only.
+     The system does not ask for a reason.
+
+
+2. ALREADY REGISTERED OR SUSPECTED DOUBLE
+
+  Each new cow is compared with all cows that are pending, sent back
+  or approved. Rejected cows do not count.
+
+  A. REFUSED: the cow is already registered. One of these is enough:
+
+     Rule 1  Two or more of the photos are the same picture as photos
+             of one other cow.
+     Rule 2  The typed certificate number is the same as that of
+             another cow of the SAME OWNER.
+
+     Result: nothing is saved.
+
+  B. SUSPECTED: "Registered twice?". One of these is enough:
+
+     Rule 3  Exactly one photo is the same picture.
+     Rule 4  The certificate number is the same, but the owner is
+             different, or the number was found later when the server
+             read the paper.
+     Rule 5  The photos are new, but the coat on the left or right
+             side looks the same.
+
+     Result: the cow is saved, with a warning. If the other cow is
+     approved, this one can be approved only after an official ticks
+     "These are different cows".
+
+  C. NOT SUSPECTED: none of the rules above is true.
+
+  How each thing is measured
+
+     Same picture    Each photo becomes a pattern of 256 points (light
+                     or dark compared with the next point). The photos
+                     are the same picture when 24 points or fewer are
+                     different. It also works when the photo was made
+                     smaller or saved again.
+                     Measured: same photo sent again 3 to 5 points,
+                     different cows 106 points and more.
+     Same coat       The program looks for details of the coat, only
+                     inside the cow, so the background does not count.
+                     Left is compared with left, right with right.
+                     The coat looks the same when 18 or more details
+                     are in matching places.
+                     Measured: different cows had 6 at most.
+     Same number     Only the digits count, without zeros in front.
+                     "BTG-0246806" and "246806" are the same. A number
+                     with fewer than 4 digits is not compared.
+     Same owner      The same account. Without an account: the same
+                     full name. Capital letters do not matter.
+
+  When it is checked
+
+     Rules 1 and 2   At once, when the cow is sent to the server.
+     Rules 3 and 5   In the automatic check, after the photos.
+     Rule 4          As soon as both numbers are known.
+
+  Who is told
+
+     Refused         The owner, the official who sent it, and the
+                     official in charge of the registered cow. The same
+                     message goes out only once a day.
+     Suspected       The owner and the officials in charge, once for
+                     each pair of cows.
+     A farmer never sees the number of somebody else's cow.
+
+  Two APPROVED cows that look the same: a Market Official settles it,
+  at the server PC or in the field with internet. The page compares
+  both and gives three choices:
+
+     Keep the first      The other one becomes Rejected. Its certificate
+     Keep the second     and QR code are no longer valid, its listing is
+                         closed, and its owner is told.
+     Keep both           They are different cows. A reason is needed.
+                         The warning goes away.
+
+     Needed: the tick "I compared the photos and the papers of both".
+     Not possible: when the official owns one of the two, or when the
+     cow to remove is being transferred.
+     The decision and the name are kept in the action log.
+     Until it is settled, both cows stay registered, and both can still
+     be sold or transferred.
+
+  Code: api/lib.php (refuseSecondTime, duplicateMap), api/double.php,
+        same_cow.py
+
+
+3. PHOTO RULES
+
+  Four photos are required: front, back, left and right.
+  File: JPG, PNG or WEBP, up to 8 MB. The certificate can also be a PDF.
+
+  Checked on the phone or in the browser, also without internet:
+
+     Is it a cow?    Yes, when the animal finder clearly sees a cow: at
+                     least 50% sure, and at least 30 points ahead of
+                     every other animal. Only a horse may come close
+                     (at most 10 points above the cow), because a cow
+                     from behind looks much like one.
+                     If it is less clear, two models must agree. The
+                     cow model must be at least 65% sure. The animal
+                     finder must see a cow or a similar large animal,
+                     at least 35% sure, and not be more sure of a
+                     different animal (sheep or elephant: less than 50
+                     points above the cow).
+                     A carabao looks like a cow to the models and often
+                     passes. The official must refuse it.
+     Right side?     Each photo is looked at four times and the side
+                     with the highest average wins. It must be the side
+                     that was asked for.
+     Same cow?       The coat colour must fit the photos added before.
+                     Groups: black and white, white or grey, brown,
+                     light brown, black. Black also fits brown or
+                     black and white. Light brown also fits brown.
+                     Light brown: at least 33% of the coat is brown
+                     (for brown it is 60%), because a brown cow shows
+                     its pale thighs from behind.
+                     A photo with an unclear colour is not refused.
+
+  If one of these fails, the photo is refused. The person can only go
+  back or try another photo.
+  If the phone cannot run this check, the server PC checks the photo.
+  The server PC also looks again itself: it is a cow when detector.pt
+  says cow, or when the animal finder clearly sees one (as above).
+
+  Distance hint in the camera (a hint only, it does not refuse):
+     Too near        The animal fills more than 97% of the picture, or
+                     more than 90% and an edge is cut, or 3 or more
+                     edges are cut.
+     Too far         The whole animal fills less than 50%.
+
+  Second check on the server PC: it compares the colours in the four
+  descriptions. For example a white cow in one photo and a black cow in
+  another gives the warning that the photos may be mixed. An official
+  must then compare the photos before approving.
+
+  Code: mobile-app/src/photoCheck.js, coat.js, distance.js,
+        distance.worker.js, and mixedPhotos in api/lib.php
+
+
+4. BREED, GENDER, DESCRIPTION AND MARKS (server PC only)
+
+  Breed         Brahman, Holstein or Native. The AI looks at each photo,
+                and the answer of the most photos wins. An official is
+                told to look closely when any photo says Native, or
+                when the photos do not agree.
+  Gender        Male or Female, also by the most photos. If the gender
+                model gives no answer, the program guesses Female for
+                back and side photos. An official must confirm.
+  Typed first   What the owner chose is kept. The AI fills in only what
+                was left empty. The official's choice is final.
+  Description   Written by BLIP and the coat check. A detail such as
+                horns counts only when two or more photos show it.
+                Up to 240 characters.
+  Coat patches  A part with a clearly different colour, at least 1.2% of
+                the side. Up to 14 for each side. Shadows are left out.
+  Brand         A thin, compact line like a letter, clearly darker or
+                lighter than an even coat. Not searched for on a black
+                and white coat.
+  White mark    A white spot on the forehead in the front photo.
+  By hand       Brand, scar, cowlick and slit ear can be drawn on the
+                Form 53 page. Wrong patches can be taken off there.
+
+  Code: cow_engine.py, coat.py, cow_marks.py, api/lib.php
+
+
+5. CERTIFICATE READING (OCR, server PC only)
+
+  - Read by Google Gemini. It needs internet and a valid API key.
+  - Read by itself: photos. A PDF must be read by an official.
+  - It reads the number, names, address, sex and age when they are on
+    the paper. An empty field is not used.
+  - The number typed by a person comes before the number read by the AI.
+
+  Code: scan_engine.py, readPaper in api/lib.php
+
+
+6. AUTOMATIC CHECK ON THE SERVER PC
+
+  - Starts by itself. New cows are looked for every 5 seconds.
+  - Order: the four photos, comparing with other cows, certificate.
+  - When a part fails: try again after 2 minutes, then 10 minutes.
+    After 3 failures it stops, and the official decides without it.
+  - When the AI is closed, the cow waits. This is not a failure.
+  - Only the one server PC runs the AI. Other devices cannot.
+
+  Code: worker.php, checkPart and partsLeft in api/lib.php
+
+
+7. APPROVAL BY A MARKET OFFICIAL
+
+  A cow can be approved only when ALL of these are true:
+
+     [ ] The person is an active Market Official.
+     [ ] The cow is still pending.
+     [ ] The official does not own the cow. Registering it for somebody
+         else is allowed.
+     [ ] The owner can be reached: an account, an email address or a
+         mobile number.
+     [ ] The server PC finished its check.
+     [ ] The breed and the gender are chosen.
+     [ ] If the photos may be mixed: the official ticked that all four
+         show the same cow.
+     [ ] If it looks like an approved cow: the official ticked that
+         they are different cows.
+
+  "Needs correction" and "Rejected" need a written reason.
+  Approval works at the server PC, or in the field with internet.
+  Two officials cannot decide on the same cow at the same time.
+  Each decision is kept in the action history with the name.
+
+  Code: decideCow and cannotDecide in api/lib.php
+
+
+8. MESSAGES TO THE OWNER
+
+  Has an account       Notice in the account, and an email.
+  Only an email        Email.
+  Only a mobile number An official sends the text or calls. The system
+                       does not send texts by itself.
+
+  An official who registers for an owner without an account must write
+  an email or a mobile number (09 and 9 more digits).
+  An email that cannot be sent is tried again for 7 days. After that
+  an official must tell the owner.
+  "Sent" means that Gmail took the email. It does not prove that the
+  address belongs to the owner.
+
+  Code: api/notify.php, api/mail.php
+
+
+9. CERTIFICATE, PIN AND QR CODE
+
+  Reference number     COW-year-4 random digits. Each is used once.
+  Certificate          Only for an approved cow. The owner and the
+                       officials can open it.
+  PIN                  6 random digits. It opens the certificate ONE
+                       time, without an account. Then an official must
+                       make a new one.
+                       5 wrong tries: locked for 15 minutes.
+  QR or number only    Shows if the cow is registered, the status, the
+                       purpose, and where and when. No owner name.
+                       The owner (logged in) and officials see all.
+
+  Code: verifyCow, certificateWithPin and newReference in api/lib.php
+
+
+10. ACCOUNTS AND PASSWORDS
+
+  Roles                Farmer / Livestock Owner, and Market Official.
+                       The system knows the role at log-in.
+  Farmer account       Works at once after sign-up.
+  Official account     Nobody can sign up as an official. Only a Market
+                       Official who is logged in can add another one.
+                       It works at once. The first password is a
+                       one-time password (see below).
+  Sign-up needs        Name, an email without another account, a
+                       password, and the province, municipality and
+                       barangay.
+  Password             At least 8 characters, with a capital letter, a
+                       small letter, a number and a symbol.
+  Wrong password       10 wrong tries in 15 minutes: wait.
+  Forgot password      The email must have an active account. The link
+                       works for 1 hour. A new link after 2 minutes, at
+                       most 5 in one hour. Or an official gives a
+                       one-time password in person.
+  One-time password    Made by a Market Official after checking the ID.
+     Before            The system shows the name, email and role. The
+                       official must tick that it is the right account.
+     Works for         24 hours, and only the newest one works.
+     When used         It opens only the page "Choose your own
+                       password". Nothing else opens before the new
+                       password is saved. It cannot be the one-time
+                       password again.
+     After saving      The one-time password and the old password stop
+                       working, and the person's phones are logged out.
+                       The person is told by email and in the account.
+     Wrong account     The old password keeps working until a new one is
+                       saved. Until then any official can cancel it, and
+                       nothing changes for the person.
+     Also ends when    the person changes the password another way, or
+                       the account is suspended.
+  App log-in           Ends after 180 days without use.
+
+  Code: api/lib.php, api/password.php, api/onetime.php, api/index.php
+
+
+11. MARKETPLACE, TRANSFER AND LINKING A COW
+
+  To sell or transfer a cow, ALL of these must be true:
+     [ ] The farmer owns the cow.
+     [ ] The cow is approved and active.
+     [ ] There is no open transfer for it.
+     [ ] To sell: it has no other active listing, and it has a price.
+     [ ] To transfer: the buyer has another active farmer account.
+
+  Distance filter in the marketplace
+     Choices: my municipality, within 10, 25, 50 or 100 km, my province.
+     The distance is a straight line between the middles of the two
+     municipalities. It is not GPS and not the distance by road.
+     Mine comes from my address. The other one is the place written in
+     the listing. Nobody sees the address of the other person.
+     A listing with an unknown place has no distance, so it is hidden
+     when a distance is chosen. New listings choose the place from a
+     list.
+
+  Steps of a transfer
+     1. The seller starts it with the buyer's email.
+     2. The buyer accepts or declines. The seller can cancel until the
+        official decides.
+     3. A Market Official approves or rejects it. The official cannot
+        be the seller or the buyer.
+     After approval the buyer is the owner, the old PIN stops working
+     and the listing is closed.
+
+  Marketplace and chat are for farmers only. A chat needs an active
+  listing of the other person, or a transfer between the two.
+
+  Add a cow by receipt: only a cow without an account can be linked,
+  and a Market Official must accept it.
+
+  Code: api/index.php, api/chat.php
+
+
+12. OFFLINE USE AND SYNCING
+
+  - Works offline: taking photos and the photo check, registering,
+    saved records, saved chats, and certificates of own cows that were
+    saved before.
+  - Needs internet: approval, breed, description, OCR, transfers, the
+    marketplace and sending a chat.
+  - Each phone keeps 10 reference numbers ready for offline use. If a
+    number was used meanwhile, the server gives a new one.
+  - A cow is sent by itself when the internet returns. It is tried
+    every 20 seconds while the app is open.
+  - A refused cow is not sent again by itself. Press "Send again".
+  - Logging out deletes registrations that were not sent.
+
+
+13. KNOWN LIMITS
+
+  - The coat check can miss a double, for example a plain white cow or
+    a photo from another angle. An official must always look.
+  - Two cows of the same colour cannot be told apart by the mixed photo
+    check.
+  - The breed AI often says Native for a Brahman.
+  - If the cow AI is closed when a cow is sent, rule 1 cannot stop it.
+    The cow is saved, and the automatic check finds it later as
+    SUSPECTED.
+  - The numbers in part 2 were measured with a small number of cows.
+    They should be measured again with more real cows.

@@ -90,12 +90,14 @@ public class MainActivity extends Activity {
         String cow = link.getLastPathSegment();
         // From a notification of ReadyCheck
         if ("notices".equals(link.getHost())) return "#/notices";
+        if ("chats".equals(link.getHost())) return cow != null && cow.matches("u\\d+") ? "#/chats/" + cow : "#/chats";
         if ("update".equals(link.getHost())) return "#/update";
         if ("review".equals(link.getHost())) return cow != null && cow.matches("COW-\\d{4}-\\d{3,}") ? "#/reviews/" + cow : "#/reviews";
         return "verify".equals(link.getHost()) && cow != null && cow.matches("COW-\\d{4}-\\d{3,}") ? "#/verify/result/" + cow : "";
     }
 
     @Override protected void onStart() { super.onStart(); ReadyCheck.appOpened(this); }
+    @Override protected void onResume() { super.onResume(); ReadyCheck.comesBack = false; } // back from the camera or the printer
     @Override protected void onStop() { super.onStop(); ReadyCheck.appClosed(this); }
 
     @Override public void onBackPressed() {
@@ -107,6 +109,11 @@ public class MainActivity extends Activity {
         work.shutdownNow();
         web.destroy();
         super.onDestroy();
+    }
+
+    @Override public void startActivityForResult(Intent intent, int code, Bundle options) {
+        ReadyCheck.comesBack = true; // the camera, choosing a file or a setting: not closed
+        super.startActivityForResult(intent, code, options);
     }
 
     private String server() { return kept.getString("server", ""); }
@@ -142,6 +149,13 @@ public class MainActivity extends Activity {
                 catch (ActivityNotFoundException e) { Update.setAutomatic(MainActivity.this, false); updateEvent("problem", "This phone does not allow automatic updates"); }
             });
         }
+        /** Automatic update: downloads while the app is open. It is installed after the app is closed, or when the person presses Install. */
+        @JavascriptInterface public void prepare(int newest) {
+            if (!Update.automatic(MainActivity.this)) return;
+            work.execute(() -> {
+                try { Update.download(MainActivity.this, newest, null); updateEvent(new JSONObject()); } catch (IOException e) { /* continued the next time the app opens */ }
+            });
+        }
         @JavascriptInterface public void update(int newest) {
             work.execute(() -> {
                 try {
@@ -162,6 +176,7 @@ public class MainActivity extends Activity {
             });
         }
         @JavascriptInterface public void print(String title) {
+            ReadyCheck.comesBack = true;
             runOnUiThread(() -> ((PrintManager) getSystemService(PRINT_SERVICE)).print(title, web.createPrintDocumentAdapter(title),
                 new PrintAttributes.Builder().setMediaSize(PrintAttributes.MediaSize.ISO_A4).setMinMargins(PrintAttributes.Margins.NO_MARGINS).build()));
         }
@@ -172,10 +187,10 @@ public class MainActivity extends Activity {
                 try { startActivityForResult(place, SAVE); } catch (ActivityNotFoundException e) { tell("This phone cannot save files"); }
             });
         }
-        /** Notify while the app is closed: news in the account, and for Market Officials the cows that are ready. See ReadyCheck. */
-        @JavascriptInterface public void watch(String token, String ids, boolean checking, int lastNotice) {
+        /** Notify while the app is closed: news in the account, chat messages, and for Market Officials the cows that are ready. See ReadyCheck. */
+        @JavascriptInterface public void watch(String token, String ids, boolean checking, int lastNotice, int lastChat) {
             runOnUiThread(() -> {
-                ReadyCheck.watch(MainActivity.this, token, ids, checking, lastNotice);
+                ReadyCheck.watch(MainActivity.this, token, ids, checking, lastNotice, lastChat);
                 if (token.isEmpty() || Build.VERSION.SDK_INT < 33 || kept.getBoolean("asked_notices", false)) return;
                 kept.edit().putBoolean("asked_notices", true).apply();
                 requestPermissions(new String[] { Manifest.permission.POST_NOTIFICATIONS }, ASK_NOTICES);

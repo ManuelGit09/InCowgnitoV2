@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { NavLink } from 'react-router-dom'
 import Icon from './Icon.jsx'
+import { Count } from './Chip.jsx'
 import { useStore } from '../store.jsx'
 
 const farmerTabs = [
@@ -20,7 +21,7 @@ const officialTabs = [
 const tabs = { farmer: farmerTabs, official: officialTabs }
 
 export default function BottomNav({ active, dark }) {
-  const { me: { role }, ready, draft, setDraft } = useStore()
+  const { me: { role }, ready, unreadChats, draft, setDraft } = useStore()
   // Screens with this menu are outside the registration steps. An unfinished correction is dropped
   // here, so it cannot overwrite the wrong cow. A new registration is kept to continue later.
   useEffect(() => { if (draft?.fix) setDraft(null) }, []) // eslint-disable-line react-hooks/exhaustive-deps
@@ -43,7 +44,8 @@ export default function BottomNav({ active, dark }) {
             <>
               <span className={`relative flex items-center justify-center ${official ? 'h-25 w-43 rounded-11' : 'h-29 w-42 rounded-14'} ${pill(on)}`}>
                 <Icon name={tab.icon} size={20} />
-                {tab.id === 'reviews' && ready.length > 0 && <span className="absolute -top-5 right-2 flex h-16 min-w-16 items-center justify-center rounded-full bg-official px-4 text-[10px] font-bold text-white tabular-nums">{ready.length}<span className="sr-only"> ready to approve</span></span>}
+                {tab.id === 'reviews' && <Count n={ready.length} label="ready to approve" className="absolute -top-5 right-2 bg-official" />}
+                {tab.id === 'market' && <Count n={unreadChats} label="new messages" className="absolute -top-5 right-2 bg-maroon" />}
               </span>
               <span className={`text-[10px] leading-12 whitespace-nowrap ${on ? 'font-bold' : 'font-medium'}`}>{tab.label}</span>
             </>

@@ -74,8 +74,13 @@ function numbersFor(string $hash): array
 }
 $open = [
     'login' => function () {
-        $u = checkLogin(text('email'), (string) ($GLOBALS['in']['password'] ?? ''));
-        return ['token' => newToken($u)];
+        $u = checkLogin(text('email'), (string) ($GLOBALS['in']['password'] ?? ''), !empty($GLOBALS['in']['can_choose']));
+        return isset($u['choose']) ? ['choose' => $u['choose']] : ['token' => newToken($u)];
+    },
+    // After a one-time password: the person chooses their own, and is then logged in
+    'password_choose' => function () {
+        global $in;
+        return ['token' => newToken(setPasswordWithLink(text('key', 64), (string) ($in['new'] ?? ''), (string) ($in['again'] ?? '')))];
     },
     // Opening the app from the website: uses the website's own log-in. Other sites cannot read the answer.
     'website_session' => function () {
@@ -85,7 +90,8 @@ $open = [
         return ['token' => newToken($u)];
     },
     'signup' => function () {
-        $official = pick('type', ['Farmer / Livestock Owner', 'Market Official']) === 'Market Official';
+        // Only farmers sign up. A Market Official adds another one with official_add. Apps from before this rule still send a type.
+        if (text('type') === 'Market Official') throw new AppError(OFFICIALS_ARE_ADDED);
         $email = mb_strtolower(text('email'));
         $password = (string) ($GLOBALS['in']['password'] ?? '');
         $name = text('name', 100, true);
@@ -93,29 +99,25 @@ $open = [
         checkPassword($password);
         $place = addressText(text('place_code', 10), text('street', 90)) ?? throw new AppError('Choose the province, municipality and barangay of your permanent address. If you do not see them, update the app.');
         if (one('SELECT 1 AS x FROM users WHERE email = ?', [$email])) throw new AppError('This email already has an account');
-        q('INSERT INTO users (place, place_code, street, full_name, email, password, user_type, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', [$place, text('place_code', 10), text('street', 90) ?: null, $name, $email, password_hash($password, PASSWORD_DEFAULT), $official ? 'admin' : 'user', $official ? 'pending' : 'active']);
+        q('INSERT INTO users (place, place_code, street, full_name, email, password, user_type, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', [$place, text('place_code', 10), text('street', 90) ?: null, $name, $email, password_hash($password, PASSWORD_DEFAULT), 'user', 'active']);
         tellNewAccount(lastId());
-        return ['official' => $official];
+        return [];
     },
+    // The newest Android app, also for a phone where nobody is logged in
+    'version' => fn () => ['apk' => appVersion()],
     // The owner has no account, only the reference number and the PIN
     'certificate_once' => fn () => certificateWithPin(strtoupper(text('id')), text('pin', 6)),
+    // way: 'email' sends a link. Older apps send no way and mean the official.
     'reset_request' => function () {
-        $who = 'reset:' . visitor();
-        if (tooManyTries($who)) throw new AppError('Too many requests. Wait 15 minutes.');
-        countTry($who);
-        $u = one('SELECT id, full_name FROM users WHERE email = ?', [mb_strtolower(text('email', 190, true))]);
-        if ($u && !one("SELECT 1 AS x FROM reports WHERE about_id = ? AND title = 'Password reset request' AND done = 0", [$u['id']])) {
-            q("INSERT INTO reports (kind, title, detail, about_id) VALUES ('Message', 'Password reset request', ?, ?)", ["{$u['full_name']} asked for a new password. Check their ID first.", $u['id']]);
-            foreach (allOfficials() as $o) if ($o !== (int) $u['id']) tellUser($o, 'Password reset request', "{$u['full_name']} asked for a new password. Check their ID first.", '/reports', null, false);
-        }
-        return []; // the same answer whether or not the account exists
+        if (text('way') === 'email') sendResetLink(text('email', 190, true)); else askOfficialForPassword(text('email', 190, true));
+        return [];
     },
 ];
 
 $actions = [
     'state' => fn () => [],
     // Asked by the Android app while it is closed
-    'ready' => fn () => ($me['user_type'] === 'admin' ? readyCows($me) : ['ready' => [], 'checking' => 0]) + ['notices' => array_values(array_filter(noticesOf((int) $me['id'], 5), fn ($n) => !$n['read'])), 'apk' => appVersion()],
+    'ready' => fn () => ($me['user_type'] === 'admin' ? readyCows($me) : ['ready' => [], 'checking' => 0]) + ['notices' => array_values(array_filter(noticesOf((int) $me['id'], 5), fn ($n) => !$n['read'])), 'chat' => $me['user_type'] === 'user' ? newestChat((int) $me['id']) : null, 'apk' => appVersion()],
     'notices_read' => function () { readNotices((int) $GLOBALS['me']['id'], (int) text('until')); return []; },
     'history' => fn () => ['history' => historyFor($GLOBALS['me'], array_map(fn ($v) => is_scalar($v) ? (string) $v : '', $GLOBALS['in']))],
     'message_told' => function () { messageTold($GLOBALS['me'], (int) text('id')); return []; },
@@ -206,15 +208,14 @@ $actions = [
         return [];
     },
 
+    'double_settle' => function () {
+        settleDouble($GLOBALS['me'], text('id'), text('other'), text('keep'), text('reason', 250), !empty($GLOBALS['in']['sure']));
+        return [];
+    },
+
     // ---- Own cows ----
     'set_active' => function () {
-        $c = ownCow(text('id'));
-        $on = !empty($GLOBALS['in']['active']);
-        if (!$on && openTransfer($c)) throw new AppError('Cancel the transfer first');
-        q('UPDATE cow_registrations SET record_status = ?, deleted_at = IF(?, NULL, NOW()) WHERE id = ?', [$on ? 'active' : 'inactive', $on ? 1 : 0, $c['id']]);
-        if (!$on) q('UPDATE listings SET active = 0 WHERE cow_registration_id = ?', [$c['id']]);
-        logAction($GLOBALS['me'], 'cow', 'Changed a cow to ' . ($on ? 'active' : 'inactive'), $c['cow_id'], ownerOf($c), ['Record' => [ucfirst($c['record_status']), $on ? 'Active' : 'Inactive']]);
-        return [];
+        return ['until' => setActive($GLOBALS['me'], text('id'), !empty($GLOBALS['in']['active']))];
     },
     'marks' => function () {
         global $in, $me;
@@ -296,7 +297,7 @@ $actions = [
                 q('UPDATE ownership_history SET is_current = 0, end_date = NOW() WHERE cow_registration_id = ? AND is_current = 1', [$c['id']]);
                 q("INSERT INTO ownership_history (cow_registration_id, user_id, owner_name, transfer_type, transfer_date, start_date, is_current) SELECT ?, id, full_name, 'transfer', NOW(), NOW(), 1 FROM users WHERE id = ?", [$c['id'], $t['buyer_id']]);
                 // The old owner's PIN and address stop working for the new owner's cow.
-                q('UPDATE cow_registrations SET user_id = ?, owner_name = NULL, owner_place = NULL, owner_place_code = NULL, owner_phone = NULL, owner_email = NULL, pin_hash = NULL WHERE id = ?', [$t['buyer_id'], $c['id']]);
+                q('UPDATE cow_registrations SET user_id = ?, owner_name = NULL, owner_place = NULL, owner_place_code = NULL, owner_phone = NULL, owner_email = NULL, pin_hash = NULL, confirmed_at = NOW(), reminded_at = NULL WHERE id = ?', [$t['buyer_id'], $c['id']]);
                 q('UPDATE listings SET active = 0 WHERE cow_registration_id = ?', [$c['id']]);
             }
             return [];
@@ -328,21 +329,8 @@ $actions = [
         elseif (one('SELECT 1 AS x FROM listings WHERE id = ?', [text('id')])) q('INSERT IGNORE INTO saved_listings (user_id, listing_id) VALUES (?, ?)', [$me['id'], text('id')]);
         return [];
     },
-    'chat_send' => function () {
-        global $me;
-        need('user');
-        $body = text('text', 2000, true);
-        if ($chat = text('chat')) {
-            $h = one('SELECT id FROM chats WHERE id = ? AND (buyer_id = ? OR seller_id = ?)', [$chat, $me['id'], $me['id']]);
-        } else {
-            $l = one('SELECT id, seller_id FROM listings WHERE id = ? AND active = 1 AND seller_id <> ?', [text('listing'), $me['id']]);
-            if ($l) q('INSERT IGNORE INTO chats (listing_id, buyer_id, seller_id) VALUES (?, ?, ?)', [$l['id'], $me['id'], $l['seller_id']]);
-            $h = $l ? one('SELECT id FROM chats WHERE listing_id = ? AND buyer_id = ?', [$l['id'], $me['id']]) : null;
-        }
-        if (!$h) throw new AppError('This chat is not available');
-        q('INSERT INTO chat_messages (chat_id, user_id, body) VALUES (?, ?, ?)', [$h['id'], $me['id'], $body]);
-        return ['chat' => (string) $h['id']];
-    },
+    'chat_send' => fn () => ['chat' => sendChat($GLOBALS['me'], text('chat'), text('listing'), text('text', 2000, true))],
+    'chat_read' => function () { readChat((int) $GLOBALS['me']['id'], text('chat'), (int) text('until')); return []; },
     'report_listing' => function () {
         global $me;
         $l = one('SELECT * FROM listings WHERE id = ?', [text('id')]) ?: throw new AppError('Listing not found');
@@ -388,6 +376,7 @@ $actions = [
     'user_status' => function () { setUserStatus($GLOBALS['me'], (int) text('id'), text('status')); return []; },
     'official_add' => fn () => ['password' => addOfficial($GLOBALS['me'], text('name', 100), text('email'))],
     'password_reset' => fn () => ['password' => newPasswordFor($GLOBALS['me'], (int) text('id'))],
+    'password_cancel' => function () { cancelOneTime($GLOBALS['me'], (int) text('id')); return []; },
     'report_done' => function () {
         need('admin');
         if (q('UPDATE reports SET done = 1 WHERE id = ? AND done = 0', [text('id')]) === 1) logAction($GLOBALS['me'], 'account', 'Finished a report or message', null, one('SELECT title FROM reports WHERE id = ?', [text('id')])['title']);
@@ -415,14 +404,14 @@ $actions = [
         global $me, $in, $tokenHash;
         if (tooManyTries('pw:' . $me['id'])) throw new AppError('Too many wrong tries. Wait 15 minutes.');
         if (!password_verify((string) ($in['old'] ?? ''), $me['password'])) { countTry('pw:' . $me['id']); throw new AppError('The current password is wrong'); }
-        checkPassword((string) ($in['new'] ?? ''));
-        q('UPDATE users SET password = ? WHERE id = ?', [password_hash((string) $in['new'], PASSWORD_DEFAULT), $me['id']]);
+        savePassword($me, (string) ($in['new'] ?? ''));
         logAction($me, 'account', 'Changed their password');
         q('DELETE FROM app_tokens WHERE user_id = ? AND token_hash <> ?', [$me['id'], $tokenHash]); // other phones must log in again
         return [];
     },
 ];
 
+yearlyCheck();
 try {
     $action = is_string($in['action'] ?? null) ? $in['action'] : '';
     if (isset($open[$action])) {
